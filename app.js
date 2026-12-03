@@ -15,7 +15,7 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
@@ -157,7 +157,7 @@ async function api(action, body) {
 }
 async function syncOne(date) {
   const e = E[date];
-  if (!S.driveUrl || !e || e.syncedAt === e.updatedAt) return;
+  if (!S.driveUrl || !e || !e.updatedAt || e.syncedAt === e.updatedAt) return;   // never send an untouched (empty) day
   try {
     const sent = e.updatedAt;
     await api('save', { entry: Object.assign({}, e, { score: report(e).score }) });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 (3 Dec 2026)
+
+- Fix: an untouched day (opened but nothing filled) was sent to Drive as a blank row.
+- Fix: live link uses the repo's real name, Dinacharya (Pages links are case-sensitive).
+
 ## 1.0.0 (3 Dec 2026)
 
 First release.
