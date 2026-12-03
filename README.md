@@ -2,7 +2,7 @@
 
 A daily journal for the phone. In the morning it greets you with last night's plan. At night it walks you through the day in seven short chapters, most of them one tap per question, and ends with a Day Report. Every finished day is copied to Google Drive, and Claude reads it each night and writes a deeper analysis that appears on the next morning's screen.
 
-Live: https://yatendrakaushik2-art.github.io/dinacharya/
+Live: https://yatendrakaushik2-art.github.io/Dinacharya/
 
 Single-page web app. Installs to the home screen, works offline, no accounts, no ads, no tracking. Data stays on the phone and in your own Google Drive.
 

@@ -15,7 +15,7 @@
 // Your Drive sheet "Dinacharya Journal Data" and folder "App Backups/Dinacharya". Both stay private: an ID gives no access by itself.
 const SHEET_ID = '1930ieaW4FwgdjTvX68WJ32lzB-z-Y7sLkkAFaXedfVo';
 const FOLDER_ID = '1aG8RaVrfVuJ7HcC3lgAhvkUEE7ylT6ZC';
-const APP_URL = 'https://yatendrakaushik2-art.github.io/dinacharya/';
+const APP_URL = 'https://yatendrakaushik2-art.github.io/Dinacharya/';
 
 const DAY_HEADERS = ['Date', 'Saved at', 'Mood', 'Energy (avg 1-5)', 'Study hours', 'Focus (1-5)', 'Screen time (h)',
   'YouTube (min)', 'Instagram', 'Junk food', 'Water (glasses)', 'Coffee (cups)', 'Exercise', 'Weight (kg)', 'Day score',
