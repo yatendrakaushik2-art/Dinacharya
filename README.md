@@ -33,7 +33,7 @@ Single-page web app. Installs to the home screen, works offline, no accounts, no
 | Day Report | After the last page | The new stone dropping into the temple and a card to turn (a true fact about the day, or a line), score out of 100, the mistakes you are repeating, where the time went and the hours not accounted for, what went wrong, what went right, character, your own words, one "do this instead", study in detail, phone by app, food swaps, money, temper, today against the last 7 days, Claude's analysis when it arrives |
 | Your days | Book icon | The full temple (tap a stone to open its day), days written of the last 28, hours won back from the screen, week, month and year review against the period before, the mistakes you keep making with counts, phone by app, Claude's reviews, 30-day trends, every past day |
 | Compass | Compass icon | Six life areas (career, health, family, character, money, spirit), each with a goal, why it matters and this month's next step, and a letter to yourself a year from now |
-| Settings | Gear icon | Compass, Drive link, targets (deep work, screen limit, water, old screen time), name, voice-typing language, backup file |
+| Settings | Gear icon | Compass, **Start today again** (wipes today's entry on the phone and Drive), Drive link, targets (deep work, screen limit, water, old screen time), name, voice-typing language, backup file |
 
 The journal day starts at 4 am, so writing after midnight still counts for the day you lived.
 

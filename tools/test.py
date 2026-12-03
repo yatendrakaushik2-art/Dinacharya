@@ -258,6 +258,10 @@ def run(scheme):
         assert 'Stone 5 is laid' in page.content() and 'A short page still counts' in page.content(), 'the short day did not lay a stone'
         assert saved[-1]['date'] == '2026-12-04' and saved[-1]['short'] is True and saved[-1]['done']
         page.goto(BASE); tap(page, '[data-go="settings"]'); page.fill('[data-t="studyTarget"] input', '9'); shot('settings')
+        # start today again: two taps, and Drive gets the blank day
+        tap(page, '#wipe'); assert 'Tap again to erase today' in page.content(); tap(page, '#wipe'); page.wait_for_timeout(300)
+        assert saved[-1]['date'] == '2026-12-04' and not saved[-1]['done'] and 'diary' not in saved[-1], 'today was not wiped'
+        assert 'Stone 5' not in page.content() and page.locator('.temple .st').count() == 4, 'the wiped day should not be a stone'
         b.close()
     return errors, score
 

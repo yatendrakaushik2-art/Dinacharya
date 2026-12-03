@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.1 (3 Dec 2026)
+
+- Settings > Today > Start today again: wipes today's entry on the phone and on Drive (two taps), so the day can be filled from the start. Earlier days are not touched.
+
 ## 3.0.0 (3 Dec 2026)
 
 Every page a painting, a temple that grows a stone a day, and a page for your own words.

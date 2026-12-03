@@ -1,5 +1,5 @@
 /*
- * Dinacharya 3.0.0: a daily journal.
+ * Dinacharya 3.0.1: a daily journal.
  *
  * The look of every page (scene, colours, lines, questions, the temple) is in art.js, loaded before this file.
  *
@@ -17,7 +17,7 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '3.0.0';
+const VERSION = '3.0.1';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
@@ -1259,9 +1259,20 @@ function Settings(el) {
     '<div class="spread" style="margin-top:8px"><span>My old screen time<span class="hint" style="display:block;margin:0">hours won back are counted from this</span></span><div data-t="baseScreen" data-unit="h">' + stepper(S.baseScreen, 'h') + '</div></div></div>' +
     '<h2>You</h2><div class="card"><label class="small">Name on the greeting</label><input type="text" id="name" value="' + esc(S.name) + '">' +
     '<p class="small" style="margin-top:12px">Voice typing language</p>' + chipsHtml(['English', 'Hindi'], (o) => (o === 'Hindi') === (S.lang === 'hi-IN')) + '</div>' +
+    '<h2>Today</h2><div class="card"><p class="small muted">Wipes everything entered for today, on this phone and on Drive, so you can fill the day from the start. Earlier days are not touched.</p><button class="btn ghost" id="wipe">Start today again</button></div>' +
     '<h2>Backup file</h2><div class="card"><div class="pair"><button class="btn ghost" id="export">Download backup</button><button class="btn ghost" id="import">Load backup</button></div><input type="file" id="file" accept="application/json" hidden></div>';
   el.querySelector('[data-home]').onclick = () => go({ name: 'home', skipMorning: true });
   el.querySelector('#compass').onclick = () => go({ name: 'compass' });
+  // Two taps, so a slip of the thumb cannot erase a day. The blank day is sent to Drive at once so both copies agree.
+  const wipe = el.querySelector('#wipe');
+  wipe.onclick = () => {
+    if (!wipe.dataset.sure) { wipe.dataset.sure = '1'; wipe.textContent = 'Tap again to erase today'; wipe.style.color = 'var(--bad)'; return; }
+    const d = today();
+    E[d] = { date: d, v: 2, updatedAt: Date.now(), step: 0, done: false };
+    T = null; try { localStorage.removeItem('dina.timer'); } catch (e) { /* private mode */ }
+    saveEntries(); syncOne(d); buzz(30);
+    go({ name: 'home', skipMorning: true }); toast('Today is blank. Start again.');
+  };
   const url = el.querySelector('#url');
   url.onchange = () => { S.driveUrl = url.value.trim(); saveSettings(); };
   el.querySelector('#name').oninput = (ev) => { S.name = ev.target.value || DEFAULTS.name; saveSettings(); };
