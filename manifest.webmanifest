@@ -1,7 +1,7 @@
 {
   "name": "Dinacharya · Daily journal",
   "short_name": "Dinacharya",
-  "description": "Morning plan, night check-in, day report.",
+  "description": "A daily journal. One page a day lays one stone.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

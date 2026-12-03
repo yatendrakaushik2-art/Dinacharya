@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.0.0 (3 Dec 2026)
+
+Every page a painting, a temple that grows a stone a day, and a page for your own words.
+
+- Art: each of the thirteen pages has its own scene, colours, watermark and line. The scene is drawn from the day's answers and changes as the page is filled (weather for mood, stars for sleep, a thali, a bookshelf, an hourglass, a constellation of people, a bazaar and gullak, a boat on the sea, a 24-hour ring, a lotus, a diya, a notebook, a sunrise). All of it lives in the new `art.js`.
+- The temple: every finished day lays one stone, coloured by its score. 365 stones build it. A missed day leaves no hole. Home shows days written of the last 28 and the hours won back from the screen.
+- New page, In my own words: one ruled page for anything, in any language, with starter lines, a time stamp and a mic that keeps listening. Claude reads it first and checks it against the numbers.
+- New page, Character: seven virtues kept or slipped, the one for this week, a good deed, anyone hurt, which goals the day moved, and three Sunday questions about one person.
+- The compass: goals for career, health, family, character, money and spirit, each with its why and next step, and a letter to yourself. One goal shows on Home each day. It is sent to Drive with every day.
+- Right now, on Home: a study timer that adds the sitting to the Study page, a one-minute wave for the urge to scroll (app, trigger, rode it out or opened it), a glass of water, write a line.
+- The 2-minute day: mood, sleep, deep work, screen time, the free page and one goal. It lays a stone.
+- One open question on every page, different each day, saved with its answer.
+- Day complete: the new stone drops in and there is a card to turn.
+- Mood: the feeling named in two taps. Sleep: phone down, time to fall asleep, times woken, out of bed, first phone pick-up. Study: start time, kind of mistakes, weakest topic, where you sat, where the phone was. People: how each talk felt, time with family. Body: sunlight, last cup. Look back: the plan checked goal by goal with what got in the way, what the day taught you, what you would tell a friend. Tomorrow: wake-up and lights-out times, checked next day. Morning: what will test you today.
+- Wording no longer assumes an exam: study is "deep work" toward your goals.
+- Data: old days still read and score. The Apps Script bridge is unchanged; no redeploy needed.
+
 ## 2.0.0 (3 Dec 2026)
 
 Exact numbers and a full account of the day.

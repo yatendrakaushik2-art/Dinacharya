@@ -1,12 +1,14 @@
 /*
- * Dinacharya 2.0.0: a daily journal.
+ * Dinacharya 3.0.0: a daily journal.
+ *
+ * The look of every page (scene, colours, lines, questions, the temple) is in art.js, loaded before this file.
  *
  * Sections
- *   1. Content you may want to change: chapters and questions, time categories, Gita lines, swaps.
+ *   1. Content you may want to change: chapters and questions, time categories, virtues, life areas, swaps.
  *   2. Storage: entries live on the phone (localStorage) and are copied to Google Drive.
  *   3. Drive sync: talks to the Apps Script web app in apps-script/Code.gs.
  *   4. Day report: score, where time went, right and wrong, the swap, repeats, and the week, month and year review.
- *   5. Screens: home, morning, chapter, report, history and review, settings.
+ *   5. Screens: home, morning, chapter, report, history and review, settings, compass, urge to scroll, the 2-minute day.
  *   6. Small UI helpers and start-up.
  *
  * Data model: see README.md, "Data model".
@@ -15,7 +17,7 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '2.0.0';
+const VERSION = '3.0.0';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
@@ -36,6 +38,38 @@ const HOURS = [
 
 const MEALS = [['breakfast', 'Morning'], ['lunch', 'Afternoon'], ['snack', 'Evening'], ['dinner', 'Dinner']];
 const MEAL_KIND = ['Home', 'Outside', 'Junk', 'Skipped'];
+
+// Naming a feeling in two taps: the family first, then the exact word.
+const CORE = {
+  Happy: ['Joyful', 'Proud', 'Grateful', 'Hopeful', 'Motivated', 'Content'],
+  Calm: ['Peaceful', 'Relieved', 'Focused', 'Steady'],
+  Sad: ['Low', 'Lonely', 'Hurt', 'Disappointed', 'Missing someone', 'Hopeless'],
+  Angry: ['Irritated', 'Frustrated', 'Resentful', 'Jealous', 'Bitter'],
+  Afraid: ['Anxious', 'Worried', 'Insecure', 'Overwhelmed', 'Restless'],
+  Ashamed: ['Guilty', 'Embarrassed', 'Regretful', 'Small'],
+  Tired: ['Drained', 'Bored', 'Sleepy', 'Numb', 'Lazy'],
+};
+// The seven the Character page asks about every night: key, name, what keeping it looks like.
+const VIRTUES = [
+  ['truth', 'Truthful', 'No lie, no excuse'],
+  ['patience', 'Patient', 'No anger, no harsh word'],
+  ['discipline', 'Disciplined', 'Did what I had planned'],
+  ['kind', 'Kind', 'Helped someone or spoke gently'],
+  ['family', 'There for family', 'Gave them time and full attention'],
+  ['control', 'Self-controlled', 'Eyes, tongue and phone'],
+  ['grateful', 'Grateful', 'Noticed what I already have'],
+];
+// Life areas for the compass (S.goals) and for "which goal did today move". Key, name, sign, what to write.
+const AREAS = [
+  ['career', 'Career', '🩺', 'The work I want to be doing'],
+  ['health', 'Health', '💪', 'The body and energy I want'],
+  ['family', 'Family', '🏡', 'What my family should be able to say about me'],
+  ['character', 'Character', '🪷', 'The kind of person I am becoming'],
+  ['money', 'Money', '🪙', 'Enough for what, and by when'],
+  ['spirit', 'Spirit', '🪔', 'My prayer and my peace'],
+];
+const TRIGGERS = ['Bored', 'Tired', 'After a meal', 'In bed', 'Avoiding a hard task', 'Lonely', 'A notification', 'Just habit'];
+const WHYNOT = ['Phone', 'Tired', 'Plan was too big', 'Forgot', 'Something came up', 'Did not feel like it'];
 
 /* Small readers over an entry. Every duration in the app is typed as hours and minutes.
    Keys that existed in 1.x keep their unit (study.hours, phone.screen and time.hours.* are decimal hours;
@@ -59,21 +93,33 @@ const studyTot = (e) => (get(e, 'study.rows') || []).reduce((a, r) => ({ min: a.
 const moneyTot = (e) => (get(e, 'money.items') || []).reduce((a, r) => ({ all: a.all + num(r.amt), skip: a.skip + (r.need === 'Could skip' ? num(r.amt) : 0) }), { all: 0, skip: 0 });
 const angerRows = (e) => (get(e, 'anger.any') === 'Yes' ? (get(e, 'anger.rows') || []).filter((r) => r.who || r.trigger || r.times) : []);
 const urgeActed = (e) => get(e, 'urge.any') === 'Acted on it';
+const lieMin = (e) => { const m = diffMin(get(e, 'time.wake'), get(e, 'time.outBed')); return m <= 360 ? m : 0; };
+const sunday = (e) => new Date(e.date + 'T12:00:00').getDay() === 0;
+const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const pulls = (e) => (get(e, 'phone.urges') || []).filter((u) => u.did);
+const rode = (e) => pulls(e).filter((u) => u.did === 'Rode it out').length;
+const words = (e) => ((get(e, 'diary.text') || '').trim().match(/\S+/g) || []).length;
+// Has this answer anything in it? Empty rows, empty goal cards and zero counters do not count.
+const filled = (v) => v != null && v !== '' && v !== 0 && v !== false && (typeof v !== 'object' || Object.values(v).some(filled));
 
-// The night check-in. Each chapter is one screen. Field types are drawn in section 5 (FIELD).
-// Every chapter can also be opened on its own from Home ("Log as the day goes").
+// The night check-in. Each chapter is one page with its own scene, colours, line and question (art.js).
+// Field types are drawn in section 5 (FIELD). Every chapter can also be opened alone from Home ("Today's pages").
 const CHAPTERS = [
-  { id: 'mood', short: 'Mood', title: 'How are you feeling?', sub: 'Right now. No right answer.', fields: [
+  { id: 'mood', em: '🌤', short: 'Mood', title: 'How are you feeling?', sub: 'Right now. No right answer.', fields: [
     { k: 'mood.feel', t: 'faces' },
-    { k: 'mood.word', t: 'chips', one: true, label: 'One word for it', opts: ['Calm', 'Happy', 'Motivated', 'Grateful', 'Tired', 'Anxious', 'Bored', 'Irritated', 'Low', 'Restless'] },
+    { k: 'mood.word', t: 'wheel', label: 'Name the feeling', hint: 'the family first, then the exact word' },
     { k: 'mood.ache', t: 'chips', label: 'Any body ache right now?', none: 'None', opts: ['None', 'Head', 'Neck', 'Back', 'Shoulders', 'Legs', 'Eyes', 'Stomach'] },
     { k: 'mood.stress', t: 'dots', label: 'Stress today', hint: '1 none, 5 very high' },
     { k: 'mood.stressWhy', t: 'text', label: 'What caused the stress?', show: (e) => num(get(e, 'mood.stress')) >= 3 },
   ] },
-  { id: 'sleep', short: 'Sleep', title: 'Sleep and waking', sub: 'Last night, and any sleep in the day.', fields: [
+  { id: 'sleep', em: '🌙', short: 'Sleep', title: 'Sleep and waking', sub: 'Last night, and any sleep in the day.', fields: [
+    { k: 'time.lastPhone', t: 'time', label: 'Put the phone down at' },
     { k: 'time.bed', t: 'time', label: 'Slept last night at', redraw: true },
+    { k: 'time.latency', t: 'dur', label: 'Took how long to fall asleep' },
+    { k: 'time.wakeups', t: 'count', label: 'Woke up in between', unit: 'times', step: 1 },
     { k: 'time.wake', t: 'time', label: 'Woke up at', redraw: true },
-    { t: 'info', text: (e) => (nightMin(e) ? 'Night sleep: ' + hm(nightMin(e)) : '') },
+    { k: 'time.outBed', t: 'time', label: 'Got out of bed at', redraw: true },
+    { t: 'info', text: (e) => [nightMin(e) && 'Night sleep: ' + hm(nightMin(e)), lieMin(e) >= 10 && 'Lay in bed after waking: ' + hm(lieMin(e))].filter(Boolean).join('. ') },
     { k: 'time.sleepQ', t: 'dots', label: 'How was the sleep?', hint: '1 poor, 5 deep' },
     { k: 'time.sleepBad', t: 'chips', label: 'What spoiled it?', none: 'Nothing', show: (e) => { const q = num(get(e, 'time.sleepQ')); return q > 0 && q <= 3; },
       opts: ['Nothing', 'Phone in bed', 'Slept late', 'Woke in between', 'Heavy dinner', 'Tea or coffee late', 'Thoughts', 'Noise'] },
@@ -81,10 +127,11 @@ const CHAPTERS = [
       { f: 'part', t: 'one', opts: ['Morning', 'Afternoon', 'Evening'] },
       { f: 'from', t: 'time', label: 'From', half: true }, { f: 'to', t: 'time', label: 'To', half: true },
     ], sum: (rows) => { const m = rows.reduce((a, r) => a + diffMin(r.from, r.to), 0); return m ? 'Day sleep: ' + hm(m) : ''; } },
+    { k: 'time.firstPhone', t: 'time', label: 'First picked up the phone at' },
     { k: 'time.afterWake', t: 'chips', label: 'First things after waking', opts: ['Phone', 'Water', 'Prayer', 'Bath', 'Study', 'Walk', 'Tea or coffee', 'Slept again'] },
     { k: 'time.energy', t: 'energy4', label: 'Energy through the day', hint: 'low bar = felt tired' },
   ] },
-  { id: 'body', short: 'Food', title: 'Body and food', fields: [
+  { id: 'body', em: '🍛', short: 'Food', title: 'Body and food', fields: [
     { k: 'body.meals', t: 'meals', label: 'What did you eat?', hint: 'what and how much' },
     { k: 'body.bites', t: 'rows', label: 'Anything in between?', hint: 'biscuits, namkeen, sweets, cold drinks', add: 'Add an item', cols: [
       { f: 'what', t: 'text', ph: 'What, by name: Parle-G, bhujia', half: true }, { f: 'qty', t: 'text', ph: 'How much: 4 biscuits', half: true },
@@ -94,49 +141,63 @@ const CHAPTERS = [
     { k: 'body.junkFeel', t: 'chips', one: true, label: 'How did you feel after the junk?', show: hasJunk, opts: ['Felt guilty', 'It was fine', 'Worth it'] },
     { k: 'body.water', t: 'count', label: 'Water', unit: 'glasses', step: 1 },
     { k: 'body.coffee', t: 'count', label: 'Coffee or tea', unit: 'cups', step: 1 },
+    { k: 'body.lastTea', t: 'time', label: 'Last tea or coffee at' },
     { k: 'body.bath', t: 'chips', label: 'Bath', none: 'No bath', opts: ['Morning', 'Afternoon', 'Evening', 'No bath'] },
     { k: 'body.bathMin', t: 'dur', label: 'Bath took', show: (e) => { const b = get(e, 'body.bath') || []; return b.length && !b.includes('No bath'); } },
     { k: 'body.exercise', t: 'chips', label: 'Exercise', none: 'None', opts: ['None', 'Walk', 'Gym', 'Home workout', 'Yoga', 'Sport'] },
     { k: 'body.exWhat', t: 'text', label: 'What exactly did you do?', show: exercised, ph: 'In your words: 20 push-ups, 2 km walk ...' },
     { k: 'body.exMin', t: 'dur', label: 'Exercise time', show: exercised },
     { k: 'body.routine', t: 'chips', one: true, label: 'Did your full routine?', show: exercised, opts: ['Yes', 'Part of it', 'No'] },
+    { k: 'body.sun', t: 'dur', label: 'Sunlight and open air' },
     { k: 'body.weight', t: 'num', label: 'Weight today', unit: 'kg' },
   ] },
-  { id: 'study', short: 'Study', title: 'Study', sub: 'One card for each sitting or subject.', fields: [
-    { k: 'study.rows', t: 'rows', start: true, label: 'What did you study?', add: 'Add another', cols: [
+  { id: 'study', em: '📚', short: 'Study', title: 'Study and deep work', sub: 'One card for each sitting. Study, work or a skill: whatever moves your goals.', fields: [
+    { k: 'study.rows', t: 'rows', start: true, label: 'What did you work on?', add: 'Add another', cols: [
       { f: 'subject', t: 'text', ph: 'Subject and topic, e.g. Pharmacology, ANS' },
-      { f: 'kind', t: 'one', opts: ['Video', 'Book', 'PDF', 'Notes', 'MCQs', 'Revision'] },
+      { f: 'kind', t: 'one', opts: ['Video', 'Book', 'PDF', 'Notes', 'MCQs', 'Revision', 'Work', 'Skill'] },
       { f: 'source', t: 'text', ph: 'From: which book, PDF, video or app' },
       { f: 'min', t: 'dur', label: 'Time spent' },
       { f: 'pages', t: 'num', label: 'Pages done', ph: '0', half: true }, { f: 'qs', t: 'num', label: 'Questions done', ph: '0', half: true },
-      { f: 'correct', t: 'num', label: 'Correct', ph: '0', half: true },
+      { f: 'correct', t: 'num', label: 'Correct', ph: '0', half: true }, { f: 'at', t: 'time', label: 'Started at', half: true },
+      { f: 'errors', t: 'many', label: 'The wrong answers were mostly', opts: ['Did not know', 'Forgot', 'Misread', 'Silly mistake'] },
+      { f: 'weak', t: 'text', ph: 'Weakest topic in this sitting' },
+      { f: 'place', t: 'one', label: 'Where', opts: ['Desk', 'Bed', 'Library', 'Elsewhere'] },
+      { f: 'phoneAt', t: 'one', label: 'The phone was', opts: ['In another room', 'On the desk', 'In my hand'] },
       { f: 'amount', t: 'text', ph: 'Anything else: chapters, video name' },
     ], sum: (rows, en) => {
       const t = studyTot(en);
       if (t.min) { set(en, 'study.hours', m2h(t.min)); setDurDom('study.hours', t.min); }
       return [t.min && 'Adds up to ' + hm(t.min), t.pages && t.pages + ' pages', t.qs && t.qs + ' questions' + (t.correct ? ' (' + Math.round(t.correct / t.qs * 100) + '% correct)' : '')].filter(Boolean).join(', ');
     } },
-    { k: 'study.hours', t: 'dur', as: 'h', label: 'Focused study, total', hint: 'filled from the cards, or type it' },
+    { k: 'study.hours', t: 'dur', as: 'h', label: 'Deep work, total', hint: 'filled from the cards, or type it' },
     { k: 'study.focus', t: 'dots', label: 'How deep was the focus?', hint: '1 shallow, 5 deep' },
-    { k: 'study.picks', t: 'count', label: 'Picked up the phone while studying', unit: 'times', step: 1 },
-    { k: 'study.other', t: 'text', label: 'Anything else you did for study' },
+    { k: 'study.picks', t: 'count', label: 'Picked up the phone while working', unit: 'times', step: 1 },
+    { k: 'study.other', t: 'text', label: 'Anything else you did for your goals' },
   ] },
-  { id: 'phone', short: 'Phone', title: 'Phone', sub: 'Open Digital Wellbeing and copy the real numbers.', fields: [
+  { id: 'phone', em: '⏳', short: 'Phone', title: 'Phone', sub: 'Open Digital Wellbeing and copy the real numbers.', fields: [
     { k: 'phone.screen', t: 'dur', as: 'h', label: 'Total screen time' },
     { k: 'phone.unlocks', t: 'count', label: 'Unlocks', unit: 'times', step: 10 },
     { k: 'phone.apps', t: 'apps', label: 'Time on each app' },
     { k: 'phone.watchMin', t: 'dur', label: 'Movies, series, reels, shorts' },
     { k: 'phone.watchWhat', t: 'text', label: 'What did you watch?', ph: 'Name it. Leave blank if nothing.' },
     { k: 'phone.updates', t: 'dur', label: 'Checking news and updates' },
+    { k: 'phone.urges', t: 'rows', label: 'Each pull to scroll', hint: 'the wave button on Home adds these as they happen', add: 'Add a pull', cols: [
+      { f: 'at', t: 'time', label: 'Around', half: true }, { f: 'app', t: 'text', ph: 'Which app', list: 'apps', half: true },
+      { f: 'trigger', t: 'many', label: 'What was going on', opts: TRIGGERS },
+      { f: 'did', t: 'one', opts: ['Rode it out', 'Opened it'] },
+      { f: 'min', t: 'dur', label: 'If opened, time lost' },
+    ], sum: (rows) => { const d = rows.filter((r) => r.did); return d.length ? 'Rode out ' + d.filter((r) => r.did === 'Rode it out').length + ' of ' + d.length : ''; } },
     { k: 'phone.insta', t: 'chips', one: true, label: 'Instagram', opts: ['Not installed', 'Reinstalled it', 'Deleted it again'] },
     { k: 'phone.newApp', t: 'text', label: 'Downloaded a useless app?', ph: 'Name it, or leave blank' },
   ] },
-  { id: 'people', short: 'People', title: 'People and temper', fields: [
+  { id: 'people', em: '✨', short: 'People', title: 'People and temper', fields: [
     { k: 'people.talks', t: 'rows', label: 'Who did you talk to?', hint: 'tap a name, then how many times', quick: () => S.people, quickKey: 'who', add: 'Add a person', cols: [
       { f: 'who', t: 'text', ph: 'Name', list: 'people', half: true }, { f: 'times', t: 'num', ph: 'How many times', half: true },
       { f: 'how', t: 'many', opts: ['Call', 'In person', 'Chat'] },
+      { f: 'felt', t: 'one', label: 'How was it', opts: ['Warm', 'Normal', 'Tense'] },
       { f: 'min', t: 'dur', label: 'About how long in all' },
     ] },
+    { k: 'people.family', t: 'dur', label: 'Time with family, phone away' },
     { k: 'anger.any', t: 'chips', one: true, label: 'Did you get angry or shout at anyone?', opts: ['No', 'Yes'] },
     { k: 'anger.rows', t: 'rows', start: true, show: (e) => get(e, 'anger.any') === 'Yes', label: 'Each time, honestly', add: 'Add another time', cols: [
       { f: 'who', t: 'text', ph: 'With whom', list: 'people', half: true }, { f: 'times', t: 'num', ph: 'Shouted how many times', half: true },
@@ -147,7 +208,7 @@ const CHAPTERS = [
       { f: 'next', t: 'long', label: 'What should you have done?', ph: 'Next time I will ...' },
     ] },
   ] },
-  { id: 'out', short: 'Outside, money', title: 'Outside and money', fields: [
+  { id: 'out', em: '🪙', short: 'Outside, money', title: 'Outside and money', fields: [
     { k: 'time.outside', t: 'chips', one: true, label: 'Went outside today?', opts: ['Yes', 'No'] },
     { k: 'out.trips', t: 'rows', start: true, show: (e) => get(e, 'time.outside') === 'Yes', label: 'Each outing', add: 'Add another outing', cols: [
       { f: 'where', t: 'text', ph: 'Where', half: true }, { f: 'with', t: 'text', ph: 'With whom', list: 'people', half: true },
@@ -161,7 +222,7 @@ const CHAPTERS = [
       { f: 'need', t: 'one', label: 'Honestly', opts: ['Needed', 'Could skip'] },
     ], sum: (rows) => { const t = rows.reduce((a, r) => a + num(r.amt), 0); return t ? 'Spent ₹' + t : ''; } },
   ] },
-  { id: 'private', short: 'Private', title: 'Private', sub: 'Plain facts. This is a habit loop to understand, not a sin to hide.', fields: [
+  { id: 'private', em: '🌊', short: 'Private', title: 'Private', sub: 'Plain facts. This is a habit loop to understand, not a sin to hide.', fields: [
     { k: 'urge.any', t: 'chips', one: true, label: 'Sexual urge today (thoughts, pictures, porn, masturbation)', opts: ['No urge', 'Urge, did not act', 'Acted on it'] },
     { k: 'urge.count', t: 'count', label: 'How many times did the urge come?', unit: 'times', step: 1, show: (e) => (get(e, 'urge.any') || 'No urge') !== 'No urge' },
     { k: 'urge.what', t: 'chips', label: 'What happened', show: urgeActed, opts: ['Nude pictures', 'Porn', 'Masturbation'] },
@@ -173,29 +234,52 @@ const CHAPTERS = [
     { k: 'urge.after', t: 'chips', one: true, label: 'How did you feel after?', show: urgeActed, opts: ['Fine', 'Guilty', 'Drained', 'Lost study time'] },
     { k: 'urge.next', t: 'text', label: 'Next time the urge comes, I will', show: (e) => (get(e, 'urge.any') || 'No urge') !== 'No urge', ph: 'e.g. leave the room, phone stays on the table' },
   ] },
-  { id: 'account', short: '24 hours', title: 'The 24 hours', sub: 'Account for the whole day. What you cannot place is what you lost.', fields: [
+  { id: 'account', em: '🕰', short: '24 hours', title: 'The 24 hours', sub: 'Account for the whole day. What you cannot place is what you lost.', fields: [
     { k: 'reflect.prayer', t: 'chips', label: 'Prayer', none: 'Not today', opts: ['Morning', 'Evening', 'Night', 'Not today'] },
     { k: 'reflect.prayerMin', t: 'dur', label: 'Prayer time, exact', show: prayed },
     { k: 'reflect.prayerTimes', t: 'count', label: 'How many times', unit: 'times', step: 1, show: prayed },
     { k: 'time.hours', t: 'hours', label: 'Where did the hours go?', hint: 'exact hours and minutes' },
   ] },
-  { id: 'reflect', short: 'Look back', title: 'Look back', sub: 'Good things first. Then the truth.', fields: [
+  { id: 'char', em: '🪷', short: 'Character', title: 'The person you are becoming', sub: 'Not what you got done. Who you were while doing it.', fields: [
+    { k: 'char.virtues', t: 'virtues', label: 'Today, was I' },
+    { k: 'char.focus', t: 'chips', one: true, sticky: true, label: 'The one I am working on this week', opts: VIRTUES.map((v) => v[1]) },
+    { k: 'char.deed', t: 'text', label: 'One good thing I did for someone today', ph: 'Small counts. Leave blank if none.' },
+    { k: 'char.hurt', t: 'text', label: 'Did I hurt, ignore or lie to anyone?', ph: 'Who, and how I will set it right' },
+    { k: 'char.goals', t: 'chips', label: 'Which of my goals did today move forward?', none: 'None today', opts: () => AREAS.map((a) => a[1]).concat('None today') },
+    { k: 'char.align', t: 'dots', label: 'Did I live today like the person I want to be?', hint: '1 not at all, 5 fully' },
+    { k: 'char.naikanWho', t: 'text', label: 'Sunday. Think of one person in your life. Who?', show: sunday },
+    { k: 'char.naikanGot', t: 'text', label: 'What did I receive from them this week?', show: sunday },
+    { k: 'char.naikanGave', t: 'text', label: 'What did I give them?', show: sunday },
+    { k: 'char.naikanTrouble', t: 'text', label: 'What trouble did I cause them?', show: sunday },
+  ] },
+  { id: 'reflect', em: '🪔', short: 'Look back', title: 'Look back', sub: 'Good things first. Then the truth.', fields: [
     { k: 'reflect.kept', t: 'kept' },
+    { t: 'planCheck' },
     { k: 'reflect.good', t: 'good3', label: 'Three good things, and why they happened' },
     { k: 'reflect.proud', t: 'text', label: 'What are you proud of today?' },
     { k: 'reflect.mistake', t: 'text', label: 'Biggest mistake today, in one line' },
     { k: 'reflect.repeat', t: 'chips', one: true, label: 'Is it a new mistake?', opts: ['New', 'Same as yesterday', 'Same for weeks'] },
     { k: 'reflect.wasted', t: 'text', label: 'Where did time slip away?' },
     { k: 'reflect.wastedMin', t: 'dur', label: 'About how long?' },
+    { k: 'reflect.lesson', t: 'text', label: 'What did today teach you?' },
+    { k: 'reflect.friend', t: 'text', label: 'If a friend had lived this same day, what would you tell him?', hint: 'now say it to yourself' },
     { k: 'reflect.change', t: 'text', label: 'One thing to change tomorrow' },
     { k: 'reflect.guard', t: 'text', label: 'So it does not happen again', ph: 'If I ..., then I will ...' },
   ] },
-  { id: 'tomorrow', short: 'Tomorrow', title: 'Tomorrow', sub: 'Plans with a time and a place get done far more often.', fields: [
+  { id: 'diary', em: '✍️', short: 'My words', title: 'In my own words', sub: 'What happened, what you did, what you did not, what you feel. Any language. Type or speak.', fields: [
+    { k: 'diary.text', t: 'diary' },
+  ] },
+  { id: 'tomorrow', em: '🌅', short: 'Tomorrow', title: 'Tomorrow', sub: 'Plans with a time and a place get done far more often.', fields: [
     { k: 'tomorrow.goals', t: 'goals' },
+    { k: 'tomorrow.wake', t: 'time', label: 'I will wake up at' },
+    { k: 'tomorrow.sleepBy', t: 'time', label: 'Phone away and lights out by' },
     { k: 'tomorrow.obstacle', t: 'text', label: 'What could stop you?', ph: 'e.g. phone after lunch' },
     { k: 'tomorrow.plan', t: 'text', label: 'If it happens, then I will', ph: 'e.g. put the phone in the other room' },
   ] },
 ];
+const chIndex = (id) => CHAPTERS.findIndex((c) => c.id === id);
+// Has this page anything written on it today? Drives the ticks on Home.
+const has = (en, c) => c.fields.some((f) => f.k && !f.sticky && filled(get(en, f.k))) || filled(get(en, 'ask.' + c.id + '.a'));
 
 // Ledger rows that can be filled from answers given in other chapters.
 const AUTO = {
@@ -224,20 +308,8 @@ const MISTAKE = {
   app: 'One app ate over 90 min', exercise: 'No exercise', junk: 'Junk food', water: 'Low water', nap: 'Long daytime sleep', sleep: 'Short or poor night sleep',
   late: 'Slept after 12:30', outside: 'Stayed indoors', prayer: 'No prayer', apps: 'Time-wasting app installed', wakephone: 'Phone first after waking',
   picks: 'Phone during study', anger: 'Lost temper', spend: 'Avoidable spending', urge: 'Acted on the urge', gap: 'Hours not accounted for',
-  plan: 'Plan not kept', kept: 'Promised change not made',
+  plan: 'Plan not kept', kept: 'Promised change not made', char: 'Slipped on character', pull: 'Gave in to the pull to scroll',
 };
-
-// One line from the Bhagavad Gita each morning, chosen by the date.
-const GITA = [
-  ['2.47', 'कर्मण्येवाधिकारस्ते मा फलेषु कदाचन', 'Your right is to the work alone, never to its fruits.'],
-  ['6.5', 'उद्धरेदात्मनात्मानं नात्मानमवसादयेत्', 'Lift yourself by your own effort. Do not let yourself sink.'],
-  ['6.17', 'युक्ताहारविहारस्य युक्तचेष्टस्य कर्मसु', 'Balance in food, in rest and in effort at work ends sorrow.'],
-  ['2.50', 'योगः कर्मसु कौशलम्', 'Yoga is skill in action.'],
-  ['6.26', 'यतो यतो निश्चरति मनश्चञ्चलमस्थिरम्', 'Wherever the restless mind wanders, bring it back.'],
-  ['2.48', 'योगस्थः कुरु कर्माणि सङ्गं त्यक्त्वा धनञ्जय', 'Steady in yourself, do your work without clinging to the result.'],
-  ['6.6', 'बन्धुरात्मात्मनस्तस्य येनात्मैवात्मना जितः', 'To one who has mastered himself, the self is a friend.'],
-  ['3.8', 'नियतं कुरु कर्म त्वं कर्म ज्यायो ह्यकर्मणः', 'Do your duty. Action is better than inaction.'],
-];
 
 /* ========== 2. Storage ========== */
 
@@ -245,9 +317,12 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Could not save on this phone'); } },
 };
-const DEFAULTS = { name: 'Dr. Yatendra', driveUrl: '', studyTarget: 8, screenTarget: 2, waterTarget: 8, lang: 'en-IN', people: ['Wife', 'Mummy', 'Papa', 'Friend'],
-  apps: ['YouTube', 'Instagram', 'Telegram', 'WhatsApp', 'Chrome', 'Claude', 'ChatGPT'] };
+// baseScreen: screen time before the journal, in hours. "Hours won back" is measured against it.
+// goals: the compass, { career: { goal, why, step }, ... }. letter: the letter to yourself a year from now.
+const DEFAULTS = { name: 'Dr. Yatendra', driveUrl: '', studyTarget: 8, screenTarget: 2, waterTarget: 8, baseScreen: 8, lang: 'en-IN', people: ['Wife', 'Mummy', 'Papa', 'Friend'],
+  apps: ['YouTube', 'Instagram', 'Telegram', 'WhatsApp', 'Chrome', 'Claude', 'ChatGPT'], goals: {}, letter: '' };
 let S = Object.assign({}, DEFAULTS, LS.get('dina.settings', {}));
+S.goals = Object.assign({}, S.goals);
 let E = LS.get('dina.entries', {});          // { 'YYYY-MM-DD': entry }
 let A = LS.get('dina.analysis', {});         // { 'YYYY-MM-DD': {text, swap, weekly} } from Claude via Drive
 
@@ -271,9 +346,11 @@ function set(o, path, val) {
   cur[ks[ks.length - 1]] = val;
 }
 let saveTimer = 0;
+let afterTouch = null;   // set by the open page to repaint its scene after every change
 function touch(e) {
   e.updatedAt = Date.now();
   saveEntries();
+  if (afterTouch) afterTouch();
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => syncOne(e.date), 4000);
 }
@@ -292,9 +369,16 @@ async function syncOne(date) {
   if (!S.driveUrl || !e || !e.updatedAt || e.syncedAt === e.updatedAt) return;   // never send an untouched (empty) day
   try {
     const sent = e.updatedAt;
-    await api('save', { entry: Object.assign({}, e, { score: core(e).score }) });
+    await api('save', { entry: Object.assign({}, e, { score: core(e).score, compass: compassOut() }) });
     e.syncedAt = sent; saveEntries(); setSyncState('Saved to Drive');
   } catch (err) { setSyncState('Drive not reached, will retry'); }
+}
+// The compass travels with every saved day, so Claude can hold the day against the goals, and a restore brings it back.
+function compassOut() {
+  const o = {};
+  AREAS.forEach(([k]) => { if ((S.goals[k] || {}).goal) o[k] = S.goals[k]; });
+  if (S.letter) o.letter = S.letter;
+  return Object.keys(o).length ? o : undefined;
 }
 async function syncAll() {
   for (const d of Object.keys(E)) await syncOne(d);
@@ -315,6 +399,8 @@ async function restoreFromDrive() {
     const j = await api('all');
     let n = 0;
     (j.entries || []).forEach((x) => { if (!E[x.date] || (x.updatedAt || 0) > (E[x.date].updatedAt || 0)) { E[x.date] = x; x.syncedAt = x.updatedAt; n++; } });
+    const c = (j.entries || []).map((x) => x.compass).filter(Boolean).pop();
+    if (c && !Object.keys(S.goals).length) { AREAS.forEach(([k]) => { if (c[k]) S.goals[k] = c[k]; }); if (c.letter && !S.letter) S.letter = c.letter; saveSettings(); }
     saveEntries(); toast(n ? 'Restored ' + n + ' days from Drive' : 'Phone already has everything on Drive');
   } catch (err) { toast('Could not reach Drive: ' + err.message); }
 }
@@ -338,8 +424,8 @@ function core(e) {
   const after = get(e, 'time.afterWake') || [];
 
   add('study', 25 * Math.min(st / S.studyTarget, 1), st >= S.studyTarget * 0.75,
-    'Studied ' + hm(stMin) + ' with focus', stMin ? 'Only ' + hm(stMin) + ' of focused study. Target is ' + S.studyTarget + ' h.' : 'Zero focused study. The day gave you nothing for the exam.',
-    'Start the first study block within 30 minutes of waking, before the phone.');
+    hm(stMin) + ' of deep work', stMin ? 'Only ' + hm(stMin) + ' of deep work. Target is ' + S.studyTarget + ' h.' : 'Zero deep work. Nothing moved toward your goals today.',
+    'Start the first block within 30 minutes of waking, before the phone.');
   add('focus', 10 * focus / 5, focus >= 4, 'Deep focus (' + focus + '/5)', focus ? 'Focus was shallow (' + focus + '/5)' : '',
     'Study in 50-minute blocks with the phone in another room; use Dhyan for the timer.');
   const phonePts = scr <= S.screenTarget ? 15 : Math.max(0, 15 - (scr - S.screenTarget) * 5);
@@ -391,6 +477,15 @@ function core(e) {
   r.plan = [plan.filter((p) => p.done).length, plan.length];
   if (r.plan[1] && r.plan[0] / r.plan[1] < 0.5) flag('plan', 'Plan: only ' + r.plan[0] + ' of ' + r.plan[1] + ' goals done', '');
 
+  // Character and the pull to scroll
+  const vir = get(e, 'char.virtues') || {}, keptV = VIRTUES.filter(([k]) => vir[k] === 'Kept').map((v) => v[1]), slipV = VIRTUES.filter(([k]) => vir[k] === 'Slipped').map((v) => v[1]);
+  if (keptV.length) r.right.push('Stayed ' + keptV.join(', ').toLowerCase());
+  if (slipV.length) flag('char', 'Slipped on being ' + slipV.join(', ').toLowerCase(), 'Decide tonight the exact moment tomorrow when being ' + slipV[0].toLowerCase() + ' will be tested, and what you will do then.');
+  if ((get(e, 'char.deed') || '').trim()) r.right.push('A good deed: ' + get(e, 'char.deed').trim());
+  const rd = rode(e), gave = pulls(e).length - rd;
+  if (rd) r.right.push('Rode out ' + rd + ' pull' + (rd > 1 ? 's' : '') + ' to scroll');
+  if (gave >= 3) flag('pull', 'Gave in to the pull to scroll ' + gave + ' times', 'Use the wave button on Home the moment the pull comes. One minute, then decide.');
+
   // Where the time went
   const h = get(e, 'time.hours') || {};
   r.hours = HOURS.map(([k, n, c]) => [n, num(h[k]), c]).filter((x) => x[1] > 0);
@@ -420,6 +515,12 @@ function report(e) {
   // Food swaps from what was typed
   const eaten = MEALS.map(([k]) => get(e, 'body.meals.' + k + '.what') || '').concat((get(e, 'body.bites') || []).map((b) => b.what || ''), get(e, 'body.junkWhat') || '').join(' | ');
   r.food = FOOD_SWAPS.filter(([re]) => re.test(eaten)).map((x) => x[1]).slice(0, 3);
+  // Waking, planned (last night's Tomorrow page) against actual.
+  const y = E[addDays(e.date, -1)], pw = y && get(y, 'tomorrow.wake'), aw = get(e, 'time.wake');
+  if (pw && aw) {
+    const late = (diffMin(pw, aw) + 720) % 1440 - 720;
+    if (late > 20) r.wrong.push('Woke at ' + aw + '. You had planned ' + pw + '.'); else if (late > -120) r.right.push('Woke when you said you would (' + aw + ')');
+  }
   return r;
 }
 
@@ -435,8 +536,10 @@ const METRICS = [
   ['Pages a day', (e) => studyTot(e).pages, 1, (v) => fmtNum(v)],
   ['Spent a day', (e) => moneyTot(e).all, -1, (v) => '₹' + Math.round(v)],
   ['Mood', (e) => num(get(e, 'mood.feel')), 1, (v) => fmtNum(v), true],
+  ['Words in your own page', words, 1, (v) => fmtNum(v), true],
 ];
-const DAYCOUNTS = [['Exercise days', exercised, 1], ['Junk days', hasJunk, -1], ['Angry days', (e) => angerRows(e).length > 0, -1], ['Urge acted days', urgeActed, -1]];
+const DAYCOUNTS = [['Exercise days', exercised, 1], ['Junk days', hasJunk, -1], ['Angry days', (e) => angerRows(e).length > 0, -1], ['Urge acted days', urgeActed, -1],
+  ['Days a goal moved', (e) => (get(e, 'char.goals') || []).some((x) => x !== 'None today'), 1], ['Good deed days', (e) => !!(get(e, 'char.deed') || '').trim(), 1]];
 function period(end, n) {
   const ds = [];
   for (let i = n - 1; i >= 0; i--) { const e = E[addDays(end, -i)]; if (e && e.done) ds.push(e); }
@@ -463,6 +566,7 @@ const ICON = {
 const FLAME = '<svg class="flame" viewBox="0 0 22 30"><path d="M11 1c1 5 7 8 7 15a7 7 0 0 1-14 0c0-4 2-6 3-8 1 3 2 4 3 4-1-4 0-8 1-11z"/></svg>';
 
 let view = { name: 'home' };
+let tick = 0;   // the one running interval (study timer on Home, the countdown on the wave screen)
 function go(v, replace) {
   view = v;
   try { history[replace ? 'replaceState' : 'pushState'](v, ''); } catch (e) { /* file:// in tests */ }
@@ -491,49 +595,104 @@ function greeting() {
   return 'Shubh ratri';
 }
 
+// paint: each page's colours and watermark (THEME in art.js). Home, report and history then set their own sky with sky().
+const dark = () => matchMedia('(prefers-color-scheme:dark)').matches;
+function paint(id) {
+  const t = THEME[id] || THEME.home, st = document.documentElement.style, wm = $('#wm');
+  st.setProperty('--accent', t[dark() ? 1 : 0]); st.setProperty('--sky', t[dark() ? 3 : 2]);
+  if (wm) wm.textContent = t[4];
+}
+const dayNo = (d) => Math.floor(new Date(d + 'T12:00:00').getTime() / 864e5);
+const lineFor = (id, d) => { const L = LINES[id] || LINES.home; return L[dayNo(d) % L.length]; };
+const lineHtml = (l) => '<div class="line">' + (l[0] ? '<p class="sa" lang="hi">' + esc(l[0]) + '</p>' : '') + '<p class="' + (l[0] ? 'muted small' : 'sa') + '">' + esc(l[1]) + (l[2] ? ' (' + esc(l[2]) + ')' : '') + '</p></div>';
+const heroHtml = (scene, left, right) => '<div class="hero" id="hero">' + scene + '<div class="top">' + (left || '<span></span>') + (right ? '<span class="pill">' + esc(right) + '</span>' : '') + '</div></div>';
+const backBtn = (label) => '<button class="icon" data-home aria-label="' + (label || 'Home') + '">' + ICON.back + '</button>';
+const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms || 12); } catch (e) { /* no motor */ } };
+
 function render() {
   const el = $('#app');
+  clearInterval(tick); afterTouch = null;
   el.innerHTML = '';
   el.className = 'fade';
-  const r = { home: Home, morning: Morning, chapter: Chapter, report: Report, history: History, settings: Settings }[view.name] || Home;
+  const r = { home: Home, morning: Morning, chapter: Chapter, report: Report, history: History, settings: Settings, compass: Compass, surf: Surf, short: Short }[view.name] || Home;
   r(el);
   void el.offsetWidth;
   scrollTo(0, 0);
 }
 
 /* ---- Home ---- */
+// Every finished day is one stone of the temple, oldest first.
+const laid = () => Object.keys(E).filter((d) => E[d].done).sort().map((d) => ({ date: d, score: core(E[d]).score }));
+// Minutes kept away from the screen on the given days, against the old habit (Settings: my old screen time).
+const wonBack = (days) => days.reduce((a, d) => { const m = h2m(get(E[d], 'phone.screen')); return a + (m ? Math.max(0, S.baseScreen * 60 - m) : 0); }, 0);
+const recent = (n) => { const out = []; for (let i = 0; i < n; i++) { const d = addDays(today(), -i); if (E[d] && E[d].done) out.push(d); } return out; };
+function whyCard(d) {
+  const open = '<button class="card" data-go="compass" style="display:block;width:100%;text-align:left">';
+  const have = AREAS.filter(([k]) => (S.goals[k] || {}).goal);
+  if (!have.length) return open + '<h2 style="margin:0 0 4px">🧭 What is all this for?</h2><p class="muted small" style="margin:0">Write your goals once: career, health, family, character. On the hard days this card answers "why".</p></button>';
+  const a = have[dayNo(d) % have.length], g = S.goals[a[0]];
+  return open + '<span class="muted small">' + a[2] + ' ' + a[1] + '. Why you are doing this.</span><p style="font-weight:600;margin:4px 0 2px">' + esc(g.goal) + '</p>' + (g.why ? '<p class="muted small" style="margin:0">' + esc(g.why) + '</p>' : '') + '</button>';
+}
+// Study timer. Start it when you sit down; stopping it adds a card to the Study page with the minutes filled in.
+let T = LS.get('dina.timer', null);
+const clock = () => { const s = Math.max(0, Math.floor((Date.now() - T.start) / 1000)), p = (n) => String(n).padStart(2, '0'); return Math.floor(s / 3600) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60); };
+function timerToggle() {
+  if (!T) { T = { start: Date.now() }; LS.set('dina.timer', T); buzz(); render(); return; }
+  const min = Math.max(1, Math.round((Date.now() - T.start) / 60000)), en = entry(today());
+  const rows = (get(en, 'study.rows') || []).filter(filled);
+  rows.push({ min, at: hhmm(new Date(T.start)) });
+  set(en, 'study.rows', rows); set(en, 'study.hours', m2h(studyTot(en).min));
+  T = null; try { localStorage.removeItem('dina.timer'); } catch (e) { /* private mode */ }
+  touch(en); buzz(30);
+  go({ name: 'chapter', i: chIndex('study'), date: today(), quick: true });
+  toast(hm(min) + ' logged. Now add what you worked on.');
+}
 function Home(el) {
   const d = today(), e = E[d], hour = new Date().getHours();
   // First open of the morning: greet with last night's plan.
   if (hour >= 4 && hour < 12 && !(e && e.morning) && !view.skipMorning) return Morning(el);
   const dayP = Math.max(0, Math.min(1, (hour - 5) / 17));
-  sky(dayP);
+  paint('home'); sky(dayP);
   carryPlan(d);
-  const en = entry(d);
-  const plan = en.plan || [];
-  const g = GITA[Math.floor(new Date(d).getTime() / 864e5) % GITA.length];
-  const started = en.step > 0 && !en.done;
+  const en = entry(d), plan = en.plan || [], stones = laid(), inTemple = stones.length ? ((stones.length - 1) % 365) + 1 : 0;
+  const started = en.step > 0 && !en.done, touched = CHAPTERS.filter((c) => has(en, c)).length, won = wonBack(recent(28)), dia = chIndex('diary');
+  const tile = (c, i) => '<button class="tile' + (has(en, c) ? ' has' : '') + (i === dia ? ' wide' : '') + '" data-quick="' + i + '" style="--tc:' + THEME[c.id][dark() ? 1 : 0] + '"><span class="em">' + c.em + '</span>' + (i === dia ? 'In my own words: write or speak freely' : esc(c.short)) + '</button>';
   el.innerHTML =
-    '<div class="top"><span class="muted small">' + esc(nice(d)) + '</span><span class="row">' +
+    '<div class="top"><span class="muted small">' + esc(nice(d)) + '</span><span class="row" style="gap:2px">' +
+    '<button class="icon" data-go="compass" aria-label="Compass" style="font-size:20px">🧭</button>' +
     '<button class="icon" data-go="history" aria-label="History">' + ICON.book + '</button>' +
     '<button class="icon" data-go="settings" aria-label="Settings">' + ICON.gear + '</button></span></div>' +
     arc(dayP) +
     '<h1>' + greeting() + ', ' + esc(S.name) + '</h1>' +
-    (en.morning ? '<p class="muted">You started the day feeling ' + esc(FACES[en.morning.feel - 1][1].toLowerCase()) + '.</p>' : '') +
+    (en.morning ? '<p class="muted">You started the day feeling ' + esc(FACES[en.morning.feel - 1][1].toLowerCase()) + '.' + (en.morning.test ? ' Today\'s test: ' + esc(en.morning.test) + '.' : '') + '</p>' : '') +
+    '<button class="card build" data-go="history">' + temple(stones) + '<span><b>' + (inTemple ? inTemple + (inTemple === 1 ? ' stone laid' : ' stones laid') : 'Lay the first stone tonight') + '</b>' +
+    '<span class="muted small">Every day you write lays one stone. 365 of them build the temple.</span>' +
+    '<span class="muted small">Written ' + recent(28).length + ' of the last 28 days.' + (won ? ' ' + hm(won) + ' won back from the screen.' : '') + '</span></span></button>' +
     '<div class="card plan"><div class="spread"><h2 style="margin:0">Today\'s plan</h2><span class="muted small">' + plan.filter((p) => p.done).length + ' of ' + plan.length + ' done</span></div>' +
     (plan.length ? '<ul>' + plan.map((p, i) => '<li><button class="tick' + (p.done ? ' on' : '') + '" data-tick="' + i + '" aria-label="Done">' + (p.done ? '✓' : '') + '</button><div><div class="' + (p.done ? 'done-t' : '') + '">' + esc(p.what) + '</div>' + (p.line ? '<div class="muted small">' + esc(p.line) + '</div>' : '') + '</div></li>').join('') + '</ul>'
       : '<p class="muted small">Tonight\'s journal ends with tomorrow\'s plan. It shows up here next morning.</p>') + '</div>' +
+    '<div class="card"><h2 style="margin:0 0 10px">Right now</h2><div class="now">' +
+    '<button class="act' + (T ? ' live' : '') + '" data-timer><span class="em">' + (T ? '⏹' : '▶️') + '</span><span><b>' + (T ? 'Stop and log' : 'Start a sitting') + '</b><span class="muted" id="tm">' + (T ? clock() : 'Study or deep work') + '</span></span></button>' +
+    '<button class="act" data-go="surf"><span class="em">🌊</span><span><b>Urge to scroll</b><span class="muted">Ride it for a minute</span></span></button>' +
+    '<button class="act" data-water><span class="em">💧</span><span><b>Glass of water</b><span class="muted" id="wt">' + num(get(en, 'body.water')) + ' of ' + S.waterTarget + ' today</span></span></button>' +
+    '<button class="act" data-quick="' + dia + '"><span class="em">✍️</span><span><b>Write a line</b><span class="muted">' + (words(en) ? words(en) + ' words so far' : 'In my own words') + '</span></span></button>' +
+    '</div></div>' +
     claudeCard(addDays(d, -1), 'Claude on yesterday') +
-    '<div class="card"><h2 style="margin:0 0 4px">Log as the day goes</h2><p class="muted small" style="margin:0 0 10px">Enter it when it happens. Memory at night is a poor witness.</p><div class="chips">' +
-    CHAPTERS.slice(0, -2).map((c, i) => '<button class="chip" data-quick="' + i + '">' + esc(c.short) + '</button>').join('') + '</div></div>' +
+    '<div class="card"><div class="spread"><h2 style="margin:0">Today\'s pages</h2><span class="muted small">' + touched + ' of ' + CHAPTERS.length + ' touched</span></div>' +
+    '<p class="muted small" style="margin:2px 0 10px">Enter it when it happens. Memory at night is a poor witness.</p><div class="tiles">' +
+    CHAPTERS.map((c, i) => (i === dia ? '' : tile(c, i))).join('') + tile(CHAPTERS[dia], dia) + '</div></div>' +
+    whyCard(d) +
     '<div class="card"><div class="spread"><h2 style="margin:0">This week</h2><span class="muted small">' + weekStreak() + '</span></div>' + weekRow(d) + '</div>' +
-    '<div class="card"><p class="verse" lang="sa">' + esc(g[1]) + '</p><p class="muted small">' + esc(g[2]) + ' (Gita ' + g[0] + ')</p></div>' +
+    '<div class="card">' + lineHtml(lineFor('home', d)) + '</div>' +
     '<p class="muted small" id="sync">' + esc(S.driveUrl ? syncState : 'Drive not linked yet. Settings, Link Google Drive.') + '</p>' +
-    '<div class="nav"><div class="in" style="grid-template-columns:1fr">' +
+    '<div class="nav"><div class="in"' + (en.done ? ' style="grid-template-columns:1fr"' : '') + '>' +
     (en.done ? '<button class="btn ghost" data-report="' + d + '">See today\'s report</button>'
-      : '<button class="btn" data-start>' + (started ? 'Continue tonight\'s journal' : 'Write tonight\'s journal') + '</button>') + '</div></div>';
-  el.querySelectorAll('[data-tick]').forEach((b) => b.onclick = () => { const p = plan[+b.dataset.tick]; p.done = !p.done; touch(en); render(); });
+      : '<button class="btn ghost" data-go="short" style="font-size:15px;padding:15px 6px">2-min day</button><button class="btn" data-start>' + (started ? 'Continue the journal' : 'Write tonight\'s journal') + '</button>') + '</div></div>';
+  el.querySelectorAll('[data-tick]').forEach((b) => b.onclick = () => { const p = plan[+b.dataset.tick]; p.done = !p.done; p.state = p.done ? 'Done' : undefined; touch(en); buzz(); render(); });
   el.querySelectorAll('[data-quick]').forEach((b) => b.onclick = () => go({ name: 'chapter', i: +b.dataset.quick, date: d, quick: true }));
+  el.querySelector('[data-timer]').onclick = timerToggle;
+  el.querySelector('[data-water]').onclick = () => { set(en, 'body.water', num(get(en, 'body.water')) + 1); touch(en); buzz(); $('#wt').textContent = get(en, 'body.water') + ' of ' + S.waterTarget + ' today'; };
+  if (T) tick = setInterval(() => { const t = $('#tm'); if (t && T) t.textContent = clock(); }, 1000);
   bindCommon(el);
 }
 function carryPlan(d) {
@@ -578,56 +737,60 @@ function claudeCard(date, title) {
 
 /* ---- Morning ---- */
 function Morning(el) {
-  const d = today(); sky(0.05); carryPlan(d);
-  const en = entry(d), plan = en.plan || [];
-  const g = GITA[Math.floor(new Date(d).getTime() / 864e5) % GITA.length];
+  const d = today(); paint('tomorrow'); carryPlan(d);
+  const en = entry(d), plan = en.plan || [], y = E[addDays(d, -1)], pw = y && get(y, 'tomorrow.wake');
   let feel = 0, energy = 0;
-  el.innerHTML = arc(0.08) +
-    '<h1>Suprabhat, ' + esc(S.name) + '</h1><p class="muted">' + esc(nice(d)) + '</p>' +
-    '<div class="card"><p class="verse" lang="sa">' + esc(g[1]) + '</p><p class="muted small">' + esc(g[2]) + '</p></div>' +
+  el.innerHTML = heroHtml(SCENE.tomorrow(y)) +
+    '<h1>Suprabhat, ' + esc(S.name) + '</h1><p class="muted">' + esc(nice(d)) + (pw ? '. You planned to wake at ' + esc(pw) + '.' : '') + '</p>' +
+    lineHtml(lineFor('home', d)) +
     '<div class="q"><span class="label">How are you feeling this morning?</span><div class="faces">' + FACES.map((f, i) => '<button class="face" data-f="' + (i + 1) + '" aria-label="' + f[1] + '">' + f[0] + '</button>').join('') + '</div></div>' +
     '<div class="q"><span class="label">Energy</span><div class="dots">' + [1, 2, 3, 4, 5].map((n) => '<button class="dot" data-en="' + n + '">' + n + '</button>').join('') + '</div></div>' +
+    '<div class="q"><label for="test">What will test you today?<span class="hint">name it now, meet it ready</span></label><input type="text" id="test" placeholder="e.g. the phone after lunch"></div>' +
     (plan.length ? '<h2>You planned for today</h2><div class="card plan"><ul>' + plan.map((p) => '<li><span class="tick"></span><div><div>' + esc(p.what) + '</div>' + (p.line ? '<div class="muted small">' + esc(p.line) + '</div>' : '') + '</div></li>').join('') + '</ul>' +
-      (en.planGuard ? '<div class="swap small">' + esc(en.planGuard) + '</div>' : '') + '</div>' : '<p class="muted">No plan from last night. Write one tonight and it will be waiting here.</p>') +
+      (en.planGuard ? '<div class="swap small">' + esc(en.planGuard) + '</div>' : '') + '</div>' : '<p class="muted" style="margin-top:16px">No plan from last night. Write one tonight and it will be waiting here.</p>') +
     claudeCard(addDays(d, -1), 'Claude on yesterday') +
     '<div class="nav"><div class="in" style="grid-template-columns:1fr 2fr"><button class="btn ghost" data-skip>Later</button><button class="btn" data-go-day disabled>Start the day</button></div></div>';
   const ready = () => { el.querySelector('[data-go-day]').disabled = !feel; };
   el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { feel = +b.dataset.f; el.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('on', x === b)); ready(); });
   el.querySelectorAll('[data-en]').forEach((b) => b.onclick = () => { energy = +b.dataset.en; el.querySelectorAll('[data-en]').forEach((x) => x.classList.toggle('on', +x.dataset.en <= energy)); });
-  el.querySelector('[data-go-day]').onclick = () => { en.morning = { feel, energy, at: Date.now() }; touch(en); go({ name: 'home' }, true); toast('Have a focused day'); };
+  el.querySelector('[data-go-day]').onclick = () => { en.morning = { feel, energy, test: el.querySelector('#test').value.trim() || undefined, at: Date.now() }; touch(en); buzz(); go({ name: 'home' }, true); toast('Have a focused day'); };
   el.querySelector('[data-skip]').onclick = () => go({ name: 'home', skipMorning: true }, true);
 }
 
 /* ---- Chapter (night check-in) ---- */
-// Opened from the journal button it is one step of the night check-in. Opened from "Log as the day goes"
-// (view.quick) it is a single screen that saves and returns home without moving the check-in forward.
+// Draws a list of fields into box. A field that changes what should be shown calls the redraw it is given.
+function drawFields(box, fields, en) {
+  const draw = () => {
+    const y = scrollY;
+    box.innerHTML = '';
+    fields.forEach((f) => { if (f.show && !f.show(en)) return; const q = document.createElement('div'); q.className = 'q'; FIELD[f.t](q, f, en, draw); box.appendChild(q); });
+    scrollTo(0, y);
+  };
+  draw();
+}
+// The scene at the top of a page is redrawn from the entry after every change, so the picture follows what you enter.
+const liveScene = (el, make) => { afterTouch = () => { const s = el.querySelector('#hero .scene'); if (s) s.outerHTML = make(); }; };
+// Opened from the journal button it is one step of the night check-in. Opened from Home's pages or "Right now"
+// (view.quick) it is a single page that saves and returns home without moving the check-in forward.
 function Chapter(el) {
   const d = view.date || today(), en = entry(d), i = view.i || 0, ch = CHAPTERS[i], quick = !!view.quick;
-  const p = i / (CHAPTERS.length - 1);
-  sky(0.15 + p * 0.85);
-  el.innerHTML =
-    '<div class="top"><button class="icon" data-home aria-label="Close">' + ICON.back + '</button><span class="muted small">' + (quick ? 'Saved as you type' : (i + 1) + ' of ' + CHAPTERS.length) + '</span></div>' +
-    arc(0.1 + p * 0.85) +
-    '<h1>' + esc(ch.title) + '</h1>' + (ch.sub ? '<p class="muted">' + esc(ch.sub) + '</p>' : '') +
+  paint(ch.id);
+  el.innerHTML = heroHtml(SCENE[ch.id](en), backBtn('Close'), quick ? 'Saved as you type' : (i + 1) + ' of ' + CHAPTERS.length) +
+    '<h1>' + esc(ch.title) + '</h1>' + (ch.sub ? '<p class="muted">' + esc(ch.sub) + '</p>' : '') + lineHtml(lineFor(ch.id, d)) +
     '<datalist id="dl-people">' + S.people.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
+    '<datalist id="dl-apps">' + S.apps.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
     '<div id="fields"></div>' +
     '<div class="nav"><div class="in"' + (quick ? ' style="grid-template-columns:1fr"' : '') + '>' +
     (quick ? '<button class="btn" data-home>Done</button>'
       : '<button class="btn ghost" data-prev>' + (i ? 'Back' : 'Home') + '</button><button class="btn" data-next>' + (i === CHAPTERS.length - 1 ? 'Finish the day' : 'Next') + '</button>') + '</div></div>';
-  const box = el.querySelector('#fields');
-  const draw = () => {
-    const y = scrollY;
-    box.innerHTML = '';
-    ch.fields.forEach((f) => { if (f.show && !f.show(en)) return; const q = document.createElement('div'); q.className = 'q'; FIELD[f.t](q, f, en, draw); box.appendChild(q); });
-    scrollTo(0, y);
-  };
-  draw();
+  drawFields(el.querySelector('#fields'), ch.fields.concat(ASKS[ch.id] ? [{ t: 'ask', id: ch.id }] : []), en);
+  liveScene(el, () => SCENE[ch.id](en));
   el.querySelectorAll('[data-home]').forEach((b) => b.onclick = () => go({ name: 'home', skipMorning: true }));
   if (quick) return;
   el.querySelector('[data-prev]').onclick = () => i ? go({ name: 'chapter', i: i - 1, date: d }) : go({ name: 'home', skipMorning: true });
   el.querySelector('[data-next]').onclick = () => {
     en.step = Math.max(en.step || 0, i + 1);
-    if (i === CHAPTERS.length - 1) { en.done = true; touch(en); syncOne(d); go({ name: 'report', date: d, fresh: true }); }
+    if (i === CHAPTERS.length - 1) { en.done = true; en.short = false; touch(en); syncOne(d); buzz(30); go({ name: 'report', date: d, fresh: true }); }
     else { touch(en); go({ name: 'chapter', i: i + 1, date: d }); }
   };
 }
@@ -668,18 +831,25 @@ function textBox(f, val, ph) {
   return '<div class="tx"><textarea rows="2" placeholder="' + esc(ph || '') + '">' + esc(val || '') + '</textarea>' +
     (('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) ? '<button class="mic" aria-label="Speak">' + ICON.mic + '</button>' : '') + '</div>';
 }
-function bindText(node, onText) {
+// long: keep listening until the mic is tapped again (the free page). Otherwise one phrase per tap.
+function bindText(node, onText, long) {
   const ta = node.querySelector('textarea'), mic = node.querySelector('.mic');
   ta.oninput = () => onText(ta.value);
   if (!mic) return;
+  let rec = null;
+  const off = () => { mic.classList.remove('live'); rec = null; };
   mic.onclick = () => {
+    if (rec) { rec.stop(); return; }
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const rec = new R(); rec.lang = S.lang; rec.interimResults = false;
+    rec = new R(); rec.lang = S.lang; rec.interimResults = false; rec.continuous = !!long;
     mic.classList.add('live');
-    rec.onresult = (ev) => { const t = ev.results[0][0].transcript; ta.value = (ta.value ? ta.value + ' ' : '') + t; onText(ta.value); };
-    rec.onend = () => mic.classList.remove('live');
-    rec.onerror = () => { mic.classList.remove('live'); toast('Voice not available right now'); };
-    try { rec.start(); } catch (e) { mic.classList.remove('live'); }
+    rec.onresult = (ev) => {
+      for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) ta.value += (!ta.value || /\s$/.test(ta.value) ? '' : ' ') + ev.results[i][0].transcript.trim();
+      onText(ta.value);
+    };
+    rec.onend = off;
+    rec.onerror = () => { off(); toast('Voice not available right now'); };
+    try { rec.start(); } catch (e) { off(); }
   };
 }
 
@@ -689,9 +859,11 @@ const FIELD = {
     q.innerHTML = '<div class="faces">' + FACES.map((x, i) => '<button class="face' + (get(en, f.k) === i + 1 ? ' on' : '') + '" data-v="' + (i + 1) + '" aria-label="' + x[1] + '">' + x[0] + '</button>').join('') + '</div>';
     q.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { set(en, f.k, +b.dataset.v); touch(en); redraw(); });
   },
+  // chips: one or many. opts may be a function. sticky: starts from the last day's answer (the week's focus virtue).
   chips(q, f, en, redraw) {
-    const cur = get(en, f.k);
-    q.innerHTML = label(f) + chipsHtml(f.opts, (o) => f.one ? cur === o : (cur || []).includes(o));
+    if (f.sticky && get(en, f.k) == null) { const l = lastValue(f.k, en.date); if (l != null) set(en, f.k, l); }
+    const cur = get(en, f.k), opts = typeof f.opts === 'function' ? f.opts() : f.opts;
+    q.innerHTML = label(f) + chipsHtml(opts, (o) => f.one ? cur === o : (cur || []).includes(o));
     q.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => {
       const o = b.dataset.o;
       if (f.one) set(en, f.k, cur === o ? undefined : o);
@@ -856,7 +1028,7 @@ const FIELD = {
   goals(q, f, en) {
     const g = get(en, f.k) || [{}, {}, {}];
     if (!get(en, f.k)) set(en, f.k, g);
-    q.innerHTML = g.map((x, i) => '<div class="goal" data-g="' + i + '"><div class="n">Goal ' + (i + 1) + (i === 0 ? ', the most important' : '') + '</div>' +
+    q.innerHTML = g.slice(0, f.n || 3).map((x, i) => '<div class="goal" data-g="' + i + '"><div class="n">Goal ' + (i + 1) + (i === 0 ? ', the most important' : '') + '</div>' +
       '<input type="text" data-f="what" placeholder="' + ['Finish Pharmacology chapter 5', 'Walk 30 minutes', 'Sleep by 11'][i] + '" value="' + esc(x.what || '') + '">' +
       '<div class="pair"><input type="time" data-f="when" value="' + esc(x.when || '') + '"><input type="text" data-f="where" placeholder="Where" value="' + esc(x.where || '') + '"></div>' +
       '<div class="preview">' + esc(ifThen(x)) + '</div></div>').join('');
@@ -864,6 +1036,69 @@ const FIELD = {
       const box = inp.closest('[data-g]'), x = g[+box.dataset.g]; x[inp.dataset.f] = inp.value; touch(en);
       box.querySelector('.preview').textContent = ifThen(x);
     });
+  },
+  // wheel: the feeling in two taps. Stores the family in mood.core and the exact word in f.k.
+  wheel(q, f, en, redraw) {
+    const core = get(en, 'mood.core'), word = get(en, f.k);
+    q.innerHTML = label(f) + '<div data-core>' + chipsHtml(Object.keys(CORE), (o) => o === core) + '</div>' +
+      (core ? '<div data-word style="margin-top:10px">' + chipsHtml(CORE[core], (o) => o === word) + '</div>' : word ? '<p class="muted small">Earlier: ' + esc(word) + '</p>' : '');
+    q.querySelectorAll('[data-core] [data-o]').forEach((b) => b.onclick = () => {
+      const o = b.dataset.o === core ? undefined : b.dataset.o;
+      set(en, 'mood.core', o); if (!o || !CORE[o].includes(word)) set(en, f.k, undefined);
+      touch(en); redraw();
+    });
+    q.querySelectorAll('[data-word] [data-o]').forEach((b) => b.onclick = () => { set(en, f.k, word === b.dataset.o ? undefined : b.dataset.o); touch(en); redraw(); });
+  },
+  // virtues: each one kept or slipped. The lotus at the top of the page shows them as petals.
+  virtues(q, f, en, redraw) {
+    const cur = get(en, f.k) || {};
+    q.innerHTML = label(f) + '<div class="card" style="margin:0">' + VIRTUES.map(([k, n, how]) => '<div class="vrow" data-v="' + k + '"><div><b>' + n + '</b><div class="muted small">' + how + '</div></div>' +
+      chipsHtml(['Kept', 'Slipped'], (o) => cur[k] === o) + '</div>').join('') + '</div>';
+    q.querySelectorAll('[data-v]').forEach((row) => row.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => {
+      set(en, f.k + '.' + row.dataset.v, cur[row.dataset.v] === b.dataset.o ? undefined : b.dataset.o); touch(en); redraw();
+    }));
+  },
+  // planCheck: today's plan, each goal done, partly or missed, and what got in the way.
+  planCheck(q, f, en, redraw) {
+    const plan = en.plan || [];
+    if (!plan.length) { q.style.margin = '0'; return; }
+    const state = (p) => p.state || (p.done ? 'Done' : '');
+    q.innerHTML = '<span class="label">Today\'s plan, honestly</span>' + plan.map((p, i) => '<div class="goal" data-p="' + i + '"><div>' + esc(p.what) + '</div>' + (p.line ? '<div class="muted small">' + esc(p.line) + '</div>' : '') +
+      '<div data-s style="margin-top:8px">' + chipsHtml(['Done', 'Partly', 'Missed'], (o) => state(p) === o) + '</div>' +
+      (state(p) && state(p) !== 'Done' ? '<span class="mini" style="margin-top:10px">What got in the way?</span><div data-y>' + chipsHtml(WHYNOT, (o) => p.why === o) + '</div>' : '') + '</div>').join('');
+    q.querySelectorAll('[data-p]').forEach((box) => {
+      const p = plan[+box.dataset.p];
+      box.querySelectorAll('[data-s] [data-o]').forEach((b) => b.onclick = () => { p.state = state(p) === b.dataset.o ? undefined : b.dataset.o; p.done = p.state === 'Done'; if (p.done) p.why = undefined; touch(en); redraw(); });
+      box.querySelectorAll('[data-y] [data-o]').forEach((b) => b.onclick = () => { p.why = p.why === b.dataset.o ? undefined : b.dataset.o; touch(en); redraw(); });
+    });
+  },
+  // ask: one open question per page per day (ASKS in art.js). The question is stored with the answer so Claude reads both.
+  ask(q, f, en, redraw) {
+    const pool = ASKS[f.id], cur = get(en, 'ask.' + f.id) || {};
+    let at = pool.indexOf(cur.q);
+    if (at < 0) at = (dayNo(en.date) + f.id.length) % pool.length;
+    q.className = 'q askq';
+    q.innerHTML = '<div class="spread"><span class="label" style="margin:0">One question, answered honestly</span><button class="link small" data-other>Another</button></div><p class="asktext">' + esc(pool[at]) + '</p>' + textBox(f, cur.a, 'Say more. Type or speak.');
+    bindText(q, (v) => { set(en, 'ask.' + f.id, { q: pool[at], a: v }); touch(en); });
+    q.querySelector('[data-other]').onclick = () => { set(en, 'ask.' + f.id, { q: pool[(at + 1) % pool.length], a: q.querySelector('textarea').value }); saveEntries(); redraw(); };
+  },
+  // diary: the free page. Ruled paper, starter lines, a time stamp, and a mic that keeps listening until tapped again.
+  diary(q, f, en) {
+    const starts = ['What I did today', 'What I did not do', 'What I feel right now', 'What happened today', 'What I am avoiding', 'What I want'];
+    q.className = 'q paper' + (f.small ? ' small-paper' : '');
+    q.innerHTML = (f.small ? '<span class="label">The day, in your own words</span>' : '') +
+      '<div class="chips" style="margin-bottom:10px">' + starts.map((s) => '<button class="chip" data-s="' + esc(s) + '">' + esc(s) + '</button>').join('') + '<button class="chip" data-now>🕒 Time now</button></div>' +
+      textBox(f, get(en, f.k), 'Start anywhere. Hindi, English or both.') +
+      '<div class="spread" style="margin-top:8px"><span class="muted small" data-wc></span><span class="row small" data-lang style="gap:6px"><span class="muted">Mic hears</span>' +
+      ['English', 'Hindi'].map((o) => '<button class="chip' + ((o === 'Hindi') === (S.lang === 'hi-IN') ? ' on' : '') + '" data-l="' + o + '" style="padding:5px 10px;font-size:13px">' + o + '</button>').join('') + '</span></div>';
+    const ta = q.querySelector('textarea'), wc = q.querySelector('[data-wc]');
+    const save = (v) => { set(en, f.k, v); touch(en); const n = words(en); wc.textContent = n ? n + (n === 1 ? ' word' : ' words') + '. Claude reads every one.' : 'Claude reads this page first.'; };
+    const add = (t) => { ta.value += (ta.value && !/\n$/.test(ta.value) ? '\n\n' : '') + t; save(ta.value); ta.focus(); ta.scrollTop = ta.scrollHeight; };
+    bindText(q, save, true);
+    q.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => add(b.dataset.s + ':\n'));
+    q.querySelector('[data-now]').onclick = () => add('[' + new Date().toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) + '] ');
+    q.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { S.lang = b.dataset.l === 'Hindi' ? 'hi-IN' : 'en-IN'; saveSettings(); q.querySelectorAll('[data-l]').forEach((x) => x.classList.toggle('on', x === b)); });
+    wc.textContent = words(en) ? words(en) + ' words. Claude reads every one.' : 'Claude reads this page first.';
   },
 };
 function lastValue(path, before) {
@@ -876,14 +1111,14 @@ function lastValue(path, before) {
 function Report(el) {
   const d = view.date || today(), en = E[d];
   if (!en) return go({ name: 'home' }, true);
-  sky(1);
+  paint('home'); sky(1);
   const r = report(en);
   const C = 2 * Math.PI * 40;
   const ring = '<svg class="ring" viewBox="0 0 96 96"><circle class="bg" cx="48" cy="48" r="40"/><circle class="fg" cx="48" cy="48" r="40" stroke-dasharray="' + (C * r.score / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/><text x="48" y="48">' + r.score + '</text></svg>';
   const tot = r.hours.reduce((a, x) => a + x[1], 0);
   let acc = 0;
   const donut = tot ? '<svg viewBox="0 0 42 42">' + r.hours.map(([n, v, c]) => { const s = '<circle cx="21" cy="21" r="15.9" fill="none" stroke="' + c + '" stroke-width="6" stroke-dasharray="' + (v / tot * 100).toFixed(2) + ' ' + (100 - v / tot * 100).toFixed(2) + '" stroke-dashoffset="' + (25 - acc).toFixed(2) + '"/>'; acc += v / tot * 100; return s; }).join('') + '</svg>' : '';
-  const verdict = r.score >= 80 ? 'A strong day. Do it again tomorrow.' : r.score >= 60 ? 'A passable day. The leaks below are costing you marks.' : r.score >= 40 ? 'A weak day. You know exactly where it went.' : 'A wasted day. Read every line below and fix the first one tomorrow.';
+  const verdict = r.score >= 80 ? 'A strong day. Do it again tomorrow.' : r.score >= 60 ? 'A passable day. The leaks below add up over a year.' : r.score >= 40 ? 'A weak day. You know exactly where it went.' : 'A wasted day. Read every line below and fix the first one tomorrow.';
   const st = studyTot(en), money = moneyTot(en);
   const apps = Object.entries(get(en, 'phone.apps') || {}).filter((x) => num(x[1]) > 0).sort((a, b) => b[1] - a[1]);
   const appMax = apps.length ? apps[0][1] : 1;
@@ -893,6 +1128,7 @@ function Report(el) {
   el.innerHTML =
     '<div class="top"><button class="icon" data-home aria-label="Home">' + ICON.back + '</button><span class="muted small">' + esc(nice(d)) + '</span></div>' +
     '<h1>' + (view.fresh ? 'Day complete' : 'Day report') + '</h1>' +
+    (view.fresh ? stoneCard(d) : '') +
     '<div class="card score">' + ring + '<div><p style="font-weight:600">' + verdict + '</p>' +
     (r.plan[1] ? '<p class="muted small">Plan: ' + r.plan[0] + ' of ' + r.plan[1] + ' goals done</p>' : '') +
     '<p class="muted small">Mood ' + (get(en, 'mood.feel') ? FACES[get(en, 'mood.feel') - 1][0] : '–') + ' ' + esc(get(en, 'mood.word') || '') + '</p></div></div>' +
@@ -901,6 +1137,7 @@ function Report(el) {
       (r.gap ? '<p class="small down" style="margin-top:10px">Not accounted for: ' + hm(r.gap) + '</p>' : '') + '</div>' : '') +
     (r.wrong.length ? '<h2>What went wrong</h2><div class="card"><ul class="list bad">' + r.wrong.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
     (r.right.length ? '<h2>What you did right</h2><div class="card"><ul class="list good">' + r.right.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
+    charCard(en, rowsOf) + wordsCard(en) +
     '<h2>Do this instead</h2><div class="card"><div class="swap">' + esc(r.swap) + '</div>' +
     (r.swaps.length > 1 ? '<p class="muted small" style="margin-top:8px">Also: ' + r.swaps.slice(1, 4).map(esc).join(' ') + '</p>' : '') + '</div>' +
     (studyRows.length || st.qs || st.pages ? '<h2>Study in detail</h2><div class="card">' + rowsOf([
@@ -921,11 +1158,45 @@ function Report(el) {
     '<div class="nav"><div class="in"><button class="btn ghost" data-edit>Edit</button><button class="btn" data-home2>Done</button></div></div>';
   el.querySelector('[data-home]').onclick = el.querySelector('[data-home2]').onclick = () => go({ name: 'home', skipMorning: true });
   el.querySelector('[data-edit]').onclick = () => go({ name: 'chapter', i: 0, date: d });
+  const fl = el.querySelector('[data-flip]');
+  if (fl) fl.onclick = () => { fl.classList.add('on'); buzz(20); };
+}
+// Shown once, when the day is finished: the new stone drops into the temple, and a card to turn.
+function stoneCard(d) {
+  const stones = laid(), n = ((stones.length - 1) % 365) + 1;
+  let acc = 0, row = '';
+  TEMPLE_ROWS.some((c, i) => { acc += c; if (n > acc) return false; row = acc - n ? (acc - n) + ' more to finish row ' + (i + 1) + ' of ' + TEMPLE_ROWS.length + '.' : 'Row ' + (i + 1) + ' of ' + TEMPLE_ROWS.length + ' is complete.'; return true; });
+  return '<div class="card build">' + temple(stones, { fresh: true }) + '<span><b>Stone ' + n + ' is laid</b><span class="muted small">' + (E[d].short ? 'A short page still counts. ' : '') + row + '</span></span></div>' +
+    '<button class="flip" data-flip><span class="in"><span class="f">Tonight\'s card. Tap to turn it.</span><span class="b"><span>' + reward(d, stones) + '</span></span></span></button>';
+}
+// What is on the back of the card changes from night to night: a true fact about today when there is one, else a line.
+function reward(d, stones) {
+  const e = E[d], pool = [], week = [1, 2, 3, 4, 5, 6, 7].map((i) => E[addDays(d, -i)]).filter((x) => x && x.done);
+  const st = h2m(get(e, 'study.hours')), scr = h2m(get(e, 'phone.screen')), rd = rode(e), ago = E[addDays(d, -7)], l = lineFor(CHAPTERS[dayNo(d) % CHAPTERS.length].id, addDays(d, stones.length));
+  if (week.length >= 2 && st && week.every((p) => h2m(get(p, 'study.hours')) < st)) pool.push('<b>Your best deep-work day of the week.</b><br>' + hm(st) + '. Remember what made it possible.');
+  if (scr && scr < S.baseScreen * 60) pool.push('<b>' + hm(S.baseScreen * 60 - scr) + ' won back today.</b><br>Time your old habit would have taken.');
+  if (rd) pool.push('<b>' + rd + (rd > 1 ? ' waves' : ' wave') + ' ridden out.</b><br>Each one makes the next one smaller.');
+  if (ago && (get(ago, 'reflect.mistake') || '').trim()) pool.push('<span class="muted small">A week ago your biggest mistake was</span><br><b>' + esc(get(ago, 'reflect.mistake').trim()) + '</b><br><span class="muted small">And today?</span>');
+  if (words(e) >= 80) pool.push('<b>' + words(e) + ' honest words tonight.</b><br>The page you write freely is the one that changes you.');
+  pool.push('<b>' + stones.length + (stones.length === 1 ? ' day' : ' days') + ' written.</b><br>Nobody builds a temple in a day. Nobody builds one without a day.');
+  pool.push((l[0] ? '<span lang="hi">' + esc(l[0]) + '</span><br>' : '') + '<span class="' + (l[0] ? 'muted small' : '') + '">' + esc(l[1]) + '</span>');
+  return pool[(dayNo(d) * 7 + stones.length) % pool.length];
+}
+function charCard(en, rowsOf) {
+  const vir = get(en, 'char.virtues') || {}, marked = VIRTUES.filter(([k]) => vir[k]), goals = (get(en, 'char.goals') || []).join(', ');
+  if (!marked.length && !get(en, 'char.deed') && !get(en, 'char.hurt') && !goals) return '';
+  return '<h2>Character</h2><div class="card">' + (marked.length ? '<div class="chips" style="margin-bottom:10px">' + marked.map(([k, n]) => '<span class="chip' + (vir[k] === 'Kept' ? ' on' : '') + '">' + (vir[k] === 'Kept' ? '✓ ' : '✗ ') + n + '</span>').join('') + '</div>' : '') +
+    rowsOf([['Good deed', get(en, 'char.deed')], ['To set right', get(en, 'char.hurt')], ['Goals moved', goals], ['Lived as the person I want to be', get(en, 'char.align') ? get(en, 'char.align') + ' of 5' : '']]) + '</div>';
+}
+function wordsCard(en) {
+  const t = (get(en, 'diary.text') || '').trim();
+  if (!t) return '';
+  return '<h2>In your own words</h2><div class="card"><p class="claude small">' + esc(t.slice(0, 420)) + (t.length > 420 ? ' ...' : '') + '</p><p class="muted small">' + words(en) + ' words. Claude reads all of it tonight and checks it against the numbers.</p></div>';
 }
 
 /* ---- History, trends and the week, month and year review ---- */
 function History(el) {
-  sky(0.5);
+  paint('home'); sky(0.5);
   const ds = Object.keys(E).filter((d) => E[d].done).sort().reverse();
   const last = ds.slice(0, 30).reverse();
   const spark = (name, f, fmt) => {
@@ -952,6 +1223,8 @@ function History(el) {
   el.innerHTML =
     '<div class="top"><button class="icon" data-home aria-label="Home">' + ICON.back + '</button><span class="muted small">' + ds.length + ' days written</span></div>' +
     '<h1>Your days</h1>' +
+    '<div class="card">' + temple(laid(), { tap: true }) + '<p class="muted small" style="text-align:center;margin:6px 0 0">' + ds.length + (ds.length === 1 ? ' stone' : ' stones') + ' of 365. Gold is a day of 80 or more. Tap a stone to open its day.</p>' +
+    '<p class="muted small" style="text-align:center;margin:2px 0 0">Written ' + recent(28).length + ' of the last 28 days.' + (wonBack(recent(28)) ? ' ' + hm(wonBack(recent(28))) + ' won back from the screen.' : '') + '</p></div>' +
     '<div class="chips" style="margin:12px 0 4px">' + [[7, 'Week'], [30, 'Month'], [365, 'Year']].map(([k, t]) => '<button class="chip' + (k === n ? ' on' : '') + '" data-p="' + k + '">' + t + '</button>').join('') + '</div>' +
     review +
     reviews.map((d) => '<div class="card"><h2 style="margin:0 0 6px">Claude\'s review</h2><p class="claude">' + esc(A[d].weekly) + '</p></div>').join('') +
@@ -970,26 +1243,29 @@ function History(el) {
 
 /* ---- Settings ---- */
 function Settings(el) {
-  sky(0.6);
+  paint('home'); sky(0.6);
   el.innerHTML =
     '<div class="top"><button class="icon" data-home aria-label="Home">' + ICON.back + '</button><span class="muted small">Dinacharya ' + VERSION + '</span></div>' +
     '<h1>Settings</h1>' +
+    '<h2>Your compass</h2><div class="card"><p class="small muted">Your goals for career, health, family, character, money and spirit. They go to Drive with each day, so Claude can hold your days against them.</p><button class="btn ghost" id="compass">Open the compass</button></div>' +
     '<h2>Google Drive</h2><div class="card"><p class="small muted">Every finished day is copied to your Drive: one row in the Dinacharya Journal Data sheet and one file per day. Claude reads the sheet each night.</p>' +
     '<label class="small">Drive link (the web app URL from Apps Script)</label><input type="url" id="url" placeholder="https://script.google.com/macros/s/.../exec" value="' + esc(S.driveUrl) + '">' +
     '<div class="pair" style="margin-top:10px"><button class="btn ghost" id="test">Check link</button><button class="btn ghost" id="syncnow">Save all now</button></div>' +
     '<button class="btn ghost" id="restore" style="margin-top:8px">Restore from Drive</button></div>' +
     '<h2>Targets</h2><div class="card">' +
-    '<div class="spread"><span>Study per day</span><div data-t="studyTarget" data-unit="h">' + stepper(S.studyTarget, 'h') + '</div></div>' +
+    '<div class="spread"><span>Deep work per day</span><div data-t="studyTarget" data-unit="h">' + stepper(S.studyTarget, 'h') + '</div></div>' +
     '<div class="spread" style="margin-top:8px"><span>Screen time limit</span><div data-t="screenTarget" data-unit="h">' + stepper(S.screenTarget, 'h') + '</div></div>' +
-    '<div class="spread" style="margin-top:8px"><span>Water</span><div data-t="waterTarget" data-unit="glasses">' + stepper(S.waterTarget, 'glasses') + '</div></div></div>' +
+    '<div class="spread" style="margin-top:8px"><span>Water</span><div data-t="waterTarget" data-unit="glasses">' + stepper(S.waterTarget, 'glasses') + '</div></div>' +
+    '<div class="spread" style="margin-top:8px"><span>My old screen time<span class="hint" style="display:block;margin:0">hours won back are counted from this</span></span><div data-t="baseScreen" data-unit="h">' + stepper(S.baseScreen, 'h') + '</div></div></div>' +
     '<h2>You</h2><div class="card"><label class="small">Name on the greeting</label><input type="text" id="name" value="' + esc(S.name) + '">' +
     '<p class="small" style="margin-top:12px">Voice typing language</p>' + chipsHtml(['English', 'Hindi'], (o) => (o === 'Hindi') === (S.lang === 'hi-IN')) + '</div>' +
     '<h2>Backup file</h2><div class="card"><div class="pair"><button class="btn ghost" id="export">Download backup</button><button class="btn ghost" id="import">Load backup</button></div><input type="file" id="file" accept="application/json" hidden></div>';
   el.querySelector('[data-home]').onclick = () => go({ name: 'home', skipMorning: true });
+  el.querySelector('#compass').onclick = () => go({ name: 'compass' });
   const url = el.querySelector('#url');
   url.onchange = () => { S.driveUrl = url.value.trim(); saveSettings(); };
   el.querySelector('#name').oninput = (ev) => { S.name = ev.target.value || DEFAULTS.name; saveSettings(); };
-  el.querySelectorAll('[data-t]').forEach((w) => { bindStepper(w, () => S[w.dataset.t], (v) => { S[w.dataset.t] = v; saveSettings(); }, w.dataset.t === 'studyTarget' || w.dataset.t === 'screenTarget' ? 0.5 : 1); });
+  el.querySelectorAll('[data-t]').forEach((w) => { bindStepper(w, () => S[w.dataset.t], (v) => { S[w.dataset.t] = v; saveSettings(); }, w.dataset.t === 'waterTarget' ? 1 : 0.5); });
   el.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { S.lang = b.dataset.o === 'Hindi' ? 'hi-IN' : 'en-IN'; saveSettings(); render(); });
   el.querySelector('#test').onclick = async () => { S.driveUrl = url.value.trim(); saveSettings(); try { const j = await api('ping'); toast('Linked to Drive. ' + (j.days || 0) + ' days saved there.'); } catch (e) { toast('Not linked: ' + e.message); } };
   el.querySelector('#syncnow').onclick = async () => { Object.values(E).forEach((e) => { e.syncedAt = 0; }); await syncAll(); toast(syncState || 'Done'); };
@@ -1004,8 +1280,86 @@ function Settings(el) {
     try {
       const j = JSON.parse(await file.files[0].text()); let n = 0;
       Object.values(j.entries || {}).forEach((x) => { if (!E[x.date] || (x.updatedAt || 0) > (E[x.date].updatedAt || 0)) { E[x.date] = x; n++; } });
+      if (j.settings && j.settings.goals && !Object.keys(S.goals).length) { S.goals = j.settings.goals; S.letter = S.letter || j.settings.letter || ''; saveSettings(); }
       saveEntries(); toast('Loaded ' + n + ' days');
     } catch (e) { toast('That file is not a Dinacharya backup'); }
+  };
+}
+
+/* ---- Compass: what all the effort is for ---- */
+function Compass(el) {
+  paint('tomorrow');
+  el.innerHTML = heroHtml(SCENE.tomorrow(), backBtn(), 'Saved as you type') +
+    '<h1>Your compass</h1><p class="muted">What all this effort is for. Write it once, change it as you grow. Read it on the days you do not feel like it.</p>' +
+    AREAS.map(([k, n, em, ph]) => { const g = S.goals[k] || {}; return '<div class="card" data-a="' + k + '"><h2 style="margin:0 0 10px">' + em + ' ' + n + '</h2>' +
+      '<span class="mini">What I want here, in one line</span><input type="text" data-f="goal" value="' + esc(g.goal || '') + '" placeholder="' + esc(ph) + '">' +
+      '<span class="mini" style="margin-top:10px">Why it matters to me</span><input type="text" data-f="why" value="' + esc(g.why || '') + '">' +
+      '<span class="mini" style="margin-top:10px">The next step, this month</span><input type="text" data-f="step" value="' + esc(g.step || '') + '"></div>'; }).join('') +
+    '<h2>A letter to yourself, one year from today</h2><div class="q" id="letter" style="margin:0">' + textBox({}, S.letter, 'Who do you hope is reading this?') + '</div>' +
+    '<div class="nav"><div class="in" style="grid-template-columns:1fr"><button class="btn" data-home>Done</button></div></div>';
+  // A changed compass is sent to Drive with today's entry, if today has one.
+  const changed = () => { saveSettings(); const en = E[today()]; if (en && en.updatedAt) touch(en); };
+  el.querySelectorAll('[data-a] input').forEach((inp) => inp.oninput = () => { const k = inp.closest('[data-a]').dataset.a; S.goals[k] = S.goals[k] || {}; S.goals[k][inp.dataset.f] = inp.value; changed(); });
+  bindText(el.querySelector('#letter'), (v) => { S.letter = v; changed(); }, true);
+  el.querySelectorAll('[data-home]').forEach((b) => b.onclick = () => go({ name: 'home', skipMorning: true }));
+}
+
+/* ---- Urge to scroll: ride the wave for a minute ---- */
+// The pull to open an app peaks and falls within about a minute. This screen holds you for that minute, then asks what happened.
+function Surf(el) {
+  paint('private');
+  const d = today(), en = entry(d), st = view.st || (view.st = { t0: Date.now(), app: '', trig: [] });
+  const gone = () => Math.floor((Date.now() - st.t0) / 1000), left = () => Math.max(0, 60 - gone());
+  el.innerHTML = heroHtml(SCENE.wave(left() / 60), backBtn('Close'), 'Urge to scroll') +
+    '<h1>Ride the wave</h1><p class="muted">The pull peaks and passes in about a minute. Do nothing. Breathe and watch it fall.</p>' +
+    '<div class="count" id="cnt">' + left() + '</div><p class="breath" id="br">Breathe in</p>' +
+    '<div class="q"><span class="label">What is pulling you?</span><div data-app>' + chipsHtml(S.apps.slice(0, 7), (o) => st.app === o) + '</div></div>' +
+    '<div class="q"><span class="label">What is going on right now?</span><div data-trig>' + chipsHtml(TRIGGERS, (o) => st.trig.includes(o)) + '</div></div>' +
+    '<div class="nav"><div class="in" style="grid-template-columns:1fr 1.4fr"><button class="btn ghost" data-did="Opened it">I opened it</button><button class="btn" data-did="Rode it out">It passed</button></div></div>';
+  tick = setInterval(() => {
+    const t = left(), cnt = $('#cnt');
+    if (!cnt) return;
+    cnt.textContent = t; $('#br').textContent = t ? (gone() % 10 < 4 ? 'Breathe in' : 'Breathe out, slowly') : 'It has passed its peak. You are still here.';
+    if (gone() % 4 === 0) { const s = el.querySelector('#hero .scene'); if (s) s.outerHTML = SCENE.wave(t / 60); }
+  }, 1000);
+  el.querySelectorAll('[data-app] [data-o]').forEach((b) => b.onclick = () => { st.app = st.app === b.dataset.o ? '' : b.dataset.o; el.querySelectorAll('[data-app] [data-o]').forEach((x) => x.classList.toggle('on', x.dataset.o === st.app)); });
+  el.querySelectorAll('[data-trig] [data-o]').forEach((b) => b.onclick = () => { const o = b.dataset.o; st.trig = st.trig.includes(o) ? st.trig.filter((x) => x !== o) : st.trig.concat(o); b.classList.toggle('on'); });
+  el.querySelector('[data-home]').onclick = () => go({ name: 'home', skipMorning: true }, true);
+  el.querySelectorAll('[data-did]').forEach((b) => b.onclick = () => {
+    const rows = (get(en, 'phone.urges') || []).filter(filled), ok = b.dataset.did === 'Rode it out';
+    rows.push({ at: hhmm(new Date()), app: st.app || undefined, trigger: st.trig.length ? st.trig : undefined, did: b.dataset.did });
+    set(en, 'phone.urges', rows); touch(en); buzz(ok ? 40 : 12);
+    const week = recent(7).concat(d).reduce((a, x, i, all) => (all.indexOf(x) === i ? a + rode(E[x]) : a), 0);
+    go({ name: 'home', skipMorning: true }, true);
+    toast(ok ? week + (week === 1 ? ' wave' : ' waves') + ' ridden this week. The next one will be smaller.' : 'Logged honestly. Set a timer before you scroll.');
+  });
+}
+
+/* ---- The 2-minute day: the least that still lays a stone ---- */
+const SHORT = [
+  { k: 'mood.feel', t: 'faces' },
+  { k: 'time.bed', t: 'time', label: 'Slept last night at' },
+  { k: 'time.wake', t: 'time', label: 'Woke up at' },
+  { k: 'study.hours', t: 'dur', as: 'h', label: 'Deep work today' },
+  { k: 'phone.screen', t: 'dur', as: 'h', label: 'Screen time' },
+  { k: 'diary.text', t: 'diary', small: true },
+  { k: 'tomorrow.goals', t: 'goals', n: 1 },
+];
+function Short(el) {
+  const d = today(), en = entry(d);
+  paint('diary');
+  el.innerHTML = heroHtml(SCENE.diary(en), backBtn(), 'Saved as you type') +
+    '<h1>The 2-minute day</h1><p class="muted">For the days you have nothing left. A short page still lays a stone. Never miss twice.</p>' +
+    '<div id="fields"></div>' +
+    '<div class="nav"><div class="in" style="grid-template-columns:1fr 2fr"><button class="btn ghost" data-home>Later</button><button class="btn" data-done>Lay the stone</button></div></div>';
+  drawFields(el.querySelector('#fields'), SHORT, en);
+  liveScene(el, () => SCENE.diary(en));
+  el.querySelectorAll('[data-home]').forEach((b) => b.onclick = () => go({ name: 'home', skipMorning: true }));
+  el.querySelector('[data-done]').onclick = () => {
+    if (!en.updatedAt) { toast('Write at least one thing first'); return; }
+    if (!en.done) en.short = true;
+    en.done = true; touch(en); syncOne(d); buzz(30);
+    go({ name: 'report', date: d, fresh: true }, true);
   };
 }
 

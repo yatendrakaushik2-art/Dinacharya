@@ -2,10 +2,10 @@
  * Dinacharya service worker: makes the app installable and usable offline.
  * Own files: network first (ask the server every time), so a new release shows at once;
  * the cached copy is the fallback when offline. Calls to Google (Drive bridge) are never cached.
- * Releasing: bump SHELL and the ?v= on app.js in index.html.
+ * Releasing: bump SHELL and the ?v= on art.js and app.js here and in index.html.
  */
-const SHELL = 'dinacharya-v3';
-const FILES = ['./', './index.html', './app.js?v=2.0.0', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const SHELL = 'dinacharya-v4';
+const FILES = ['./', './index.html', './art.js?v=3.0.0', './app.js?v=3.0.0', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
