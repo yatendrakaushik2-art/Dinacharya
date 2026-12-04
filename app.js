@@ -1,5 +1,5 @@
 /*
- * Dinacharya 5.1.0: a daily journal.
+ * Dinacharya 5.3.0: a daily journal.
  *
  * Since 5.0 the app opens on one blank page (Write). Notes typed there are kept with the time and hidden at once.
  * Everything else sits behind a PIN. At night Claude turns the notes into the full day (see README, "Quick notes").
@@ -20,13 +20,13 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '5.1.0';
+const VERSION = '5.3.0';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
 // Hours: where the day went. Colours are fixed so the pie reads the same every day.
 const HOURS = [
-  ['study', 'Study', '#c8642d'],
+  ['study', 'Study (tracked in CoreBTR)', '#c8642d'],
   ['sleep', 'Sleep', '#6b7fa8'],
   ['phone', 'Phone, random', '#b9473a'],
   ['watch', 'Movies, series, reels', '#a2526b'],
@@ -92,7 +92,6 @@ const mealJunk = (e) => MEALS.some(([k]) => get(e, 'body.meals.' + k + '.kind') 
 const hasJunk = (e) => mealJunk(e) || (get(e, 'body.bites') || []).some((b) => b.what && b.kind && b.kind !== 'Home');
 const exercised = (e) => { const x = get(e, 'body.exercise') || []; return x.length && !x.includes('None'); };
 const prayed = (e) => (get(e, 'reflect.prayer') || []).filter((x) => x !== 'Not today').length > 0;
-const studyTot = (e) => (get(e, 'study.rows') || []).reduce((a, r) => ({ min: a.min + num(r.min), pages: a.pages + num(r.pages), qs: a.qs + num(r.qs), correct: a.correct + num(r.correct), video: a.video + (r.kind === 'Video' ? num(r.min) : 0) }), { min: 0, pages: 0, qs: 0, correct: 0, video: 0 });
 const moneyTot = (e) => (get(e, 'money.items') || []).reduce((a, r) => ({ all: a.all + num(r.amt), skip: a.skip + (r.need === 'Could skip' ? num(r.amt) : 0) }), { all: 0, skip: 0 });
 const angerRows = (e) => (get(e, 'anger.any') === 'Yes' ? (get(e, 'anger.rows') || []).filter((r) => r.who || r.trigger || r.times) : []);
 const urgeActed = (e) => get(e, 'urge.any') === 'Acted on it';
@@ -154,29 +153,6 @@ const CHAPTERS = [
     { k: 'body.routine', t: 'chips', one: true, label: 'Did your full routine?', show: exercised, opts: ['Yes', 'Part of it', 'No'] },
     { k: 'body.sun', t: 'dur', label: 'Sunlight and open air' },
     { k: 'body.weight', t: 'num', label: 'Weight today', unit: 'kg' },
-  ] },
-  { id: 'study', em: '📚', short: 'Study', title: 'Study and deep work', sub: 'One card for each sitting. Study, work or a skill: whatever moves your goals.', fields: [
-    { k: 'study.rows', t: 'rows', start: true, label: 'What did you work on?', add: 'Add another', cols: [
-      { f: 'subject', t: 'text', ph: 'Subject and topic, e.g. Pharmacology, ANS' },
-      { f: 'kind', t: 'one', opts: ['Video', 'Book', 'PDF', 'Notes', 'MCQs', 'Revision', 'Work', 'Skill'] },
-      { f: 'source', t: 'text', ph: 'From: which book, PDF, video or app' },
-      { f: 'min', t: 'dur', label: 'Time spent' },
-      { f: 'pages', t: 'num', label: 'Pages done', ph: '0', half: true }, { f: 'qs', t: 'num', label: 'Questions done', ph: '0', half: true },
-      { f: 'correct', t: 'num', label: 'Correct', ph: '0', half: true }, { f: 'at', t: 'time', label: 'Started at', half: true },
-      { f: 'errors', t: 'many', label: 'The wrong answers were mostly', opts: ['Did not know', 'Forgot', 'Misread', 'Silly mistake'] },
-      { f: 'weak', t: 'text', ph: 'Weakest topic in this sitting' },
-      { f: 'place', t: 'one', label: 'Where', opts: ['Desk', 'Bed', 'Library', 'Elsewhere'] },
-      { f: 'phoneAt', t: 'one', label: 'The phone was', opts: ['In another room', 'On the desk', 'In my hand'] },
-      { f: 'amount', t: 'text', ph: 'Anything else: chapters, video name' },
-    ], sum: (rows, en) => {
-      const t = studyTot(en);
-      if (t.min) { set(en, 'study.hours', m2h(t.min)); setDurDom('study.hours', t.min); }
-      return [t.min && 'Adds up to ' + hm(t.min), t.pages && t.pages + ' pages', t.qs && t.qs + ' questions' + (t.correct ? ' (' + Math.round(t.correct / t.qs * 100) + '% correct)' : '')].filter(Boolean).join(', ');
-    } },
-    { k: 'study.hours', t: 'dur', as: 'h', label: 'Deep work, total', hint: 'filled from the cards, or type it' },
-    { k: 'study.focus', t: 'dots', label: 'How deep was the focus?', hint: '1 shallow, 5 deep' },
-    { k: 'study.picks', t: 'count', label: 'Picked up the phone while working', unit: 'times', step: 1 },
-    { k: 'study.other', t: 'text', label: 'Anything else you did for your goals' },
   ] },
   { id: 'phone', em: '⏳', short: 'Phone', title: 'Phone', sub: 'Open Digital Wellbeing and copy the real numbers.', fields: [
     { k: 'phone.screen', t: 'dur', as: 'h', label: 'Total screen time' },
@@ -287,7 +263,6 @@ const has = (en, c) => c.fields.some((f) => f.k && !f.sticky && filled(get(en, f
 
 // Ledger rows that can be filled from answers given in other chapters.
 const AUTO = {
-  study: (e) => h2m(get(e, 'study.hours')),
   sleep: (e) => nightMin(e) + napsMin(e),
   watch: (e) => num(get(e, 'phone.watchMin')),
   prayer: (e) => num(get(e, 'reflect.prayerMin')),
@@ -308,10 +283,10 @@ const FOOD_SWAPS = [
 
 // Names for the mistakes the report can flag. Used to count repeats across days, weeks and months.
 const MISTAKE = {
-  study: 'Study under target', focus: 'Shallow focus', screen: 'Screen time over limit', youtube: 'Random YouTube', watch: 'Movies, series, reels',
+  screen: 'Screen time over limit', youtube: 'Random YouTube', watch: 'Movies, series, reels',
   app: 'One app ate over 90 min', exercise: 'No exercise', junk: 'Junk food', water: 'Low water', nap: 'Long daytime sleep', sleep: 'Short or poor night sleep',
   late: 'Slept after 12:30', outside: 'Stayed indoors', prayer: 'No prayer', apps: 'Time-wasting app installed', wakephone: 'Phone first after waking',
-  picks: 'Phone during study', anger: 'Lost temper', spend: 'Avoidable spending', urge: 'Acted on the urge', gap: 'Hours not accounted for',
+  anger: 'Lost temper', spend: 'Avoidable spending', urge: 'Acted on the urge', gap: 'Hours not accounted for',
   plan: 'Plan not kept', kept: 'Promised change not made', char: 'Slipped on character', pull: 'Gave in to the pull to scroll',
 };
 
@@ -323,7 +298,7 @@ const LS = {
 };
 // baseScreen: screen time before the journal, in hours. "Hours won back" is measured against it.
 // goals: the compass, { career: { goal, why, step }, ... }. letter: the letter to yourself a year from now.
-const DEFAULTS = { name: 'Dr. Yatendra', driveUrl: '', studyTarget: 8, screenTarget: 2, waterTarget: 8, baseScreen: 8, lang: 'en-IN', people: ['Wife', 'Mummy', 'Papa', 'Friend'],
+const DEFAULTS = { name: 'Dr. Yatendra', driveUrl: '', screenTarget: 2, waterTarget: 8, baseScreen: 8, lang: 'en-IN', people: ['Wife', 'Mummy', 'Papa', 'Friend'],
   apps: ['YouTube', 'Instagram', 'Telegram', 'WhatsApp', 'Chrome', 'Claude', 'ChatGPT'], goals: {}, letter: '' };
 let S = Object.assign({}, DEFAULTS, LS.get('dina.settings', {}));
 S.goals = Object.assign({}, S.goals);
@@ -460,29 +435,25 @@ function setSyncState(s) { syncState = s; const el = document.getElementById('sy
 
 // core(e): score, right, wrong, swaps and mistake keys for one day. Pure and cheap: it never looks at other days,
 // so history, the review and the Drive row can call it for hundreds of days.
-// Score out of 100. Weights: study 25, phone 15, focus 10, exercise 10, food 10, water 10, day sleep 5, outside 5, prayer 5, apps 5.
+// Score out of 100. Raw weights: phone 15, exercise 10, food 10, water 10, day sleep 5, outside 5, prayer 5, apps 5 (65 in all, scaled to 100).
+// Study and focus are not scored: study lives in the CoreBTR Timetable app.
 function core(e) {
   const r = { right: [], wrong: [], swaps: [], keys: [], score: 0 };
   const flag = (key, bad, swap, first) => { r.wrong.push(bad); r.keys.push(key); if (swap) r.swaps[first ? 'unshift' : 'push'](swap); };
   const add = (key, pts, ok, good, bad, swap) => { r.score += pts; if (ok && good) r.right.push(good); if (!ok && bad) flag(key, bad, swap); };
-  const stMin = h2m(get(e, 'study.hours')), st = stMin / 60, scrMin = h2m(get(e, 'phone.screen')), scr = scrMin / 60;
+  const scrMin = h2m(get(e, 'phone.screen')), scr = scrMin / 60;
   const apps = get(e, 'phone.apps') || {}, yt = num(apps.YouTube != null ? apps.YouTube : get(e, 'phone.youtube'));
-  const water = num(get(e, 'body.water')), focus = num(get(e, 'study.focus'));
+  const water = num(get(e, 'body.water'));
   const nap = get(e, 'time.nap'), other = get(e, 'time.otherSleep'), naps = napsMin(e);
   const insta = get(e, 'phone.insta'), app = (get(e, 'phone.newApp') || '').trim();
   const after = get(e, 'time.afterWake') || [];
 
-  add('study', 25 * Math.min(st / S.studyTarget, 1), st >= S.studyTarget * 0.75,
-    hm(stMin) + ' of deep work', stMin ? 'Only ' + hm(stMin) + ' of deep work. Target is ' + S.studyTarget + ' h.' : 'Zero deep work. Nothing moved toward your goals today.',
-    'Start the first block within 30 minutes of waking, before the phone.');
-  add('focus', 10 * focus / 5, focus >= 4, 'Deep focus (' + focus + '/5)', focus ? 'Focus was shallow (' + focus + '/5)' : '',
-    'Study in 50-minute blocks with the phone in another room; use Dhyan for the timer.');
   const phonePts = scr <= S.screenTarget ? 15 : Math.max(0, 15 - (scr - S.screenTarget) * 5);
-  add('screen', phonePts, scr <= S.screenTarget, 'Screen time kept to ' + hm(scrMin), 'Screen time ' + hm(scrMin) + ' against a limit of ' + S.screenTarget + ' h. That is ' + hm(scrMin - S.screenTarget * 60) + ' taken from study.',
+  add('screen', phonePts, scr <= S.screenTarget, 'Screen time kept to ' + hm(scrMin), 'Screen time ' + hm(scrMin) + ' against a limit of ' + S.screenTarget + ' h. That is ' + hm(scrMin - S.screenTarget * 60) + ' over.',
     'Set app timers in Digital Wellbeing tonight, starting with your biggest app.');
   if (yt >= 30) flag('youtube', hm(yt) + ' of random YouTube', 'When you want a break, walk for 10 minutes instead of opening YouTube.');
   const watch = num(get(e, 'phone.watchMin'));
-  if (watch >= 60) flag('watch', hm(watch) + ' on movies, series or reels' + (get(e, 'phone.watchWhat') ? ' (' + get(e, 'phone.watchWhat') + ')' : ''), 'Entertainment only after the study target is done, and with a timer set before you press play.');
+  if (watch >= 60) flag('watch', hm(watch) + ' on movies, series or reels' + (get(e, 'phone.watchWhat') ? ' (' + get(e, 'phone.watchWhat') + ')' : ''), 'Set a timer before you press play, and keep entertainment for after the day\'s work.');
   const big = Object.entries(apps).filter(([n]) => n !== 'YouTube').sort((x, y) => num(y[1]) - num(x[1]))[0];
   if (big && num(big[1]) >= 90) flag('app', big[0] + ' took ' + hm(big[1]), 'Put a ' + Math.round(num(big[1]) / 2 / 5) * 5 + '-minute daily timer on ' + big[0] + '.');
   add('exercise', exercised(e) ? 10 : 0, exercised(e), 'Exercised' + (get(e, 'body.exMin') ? ' for ' + hm(get(e, 'body.exMin')) : ''), 'No exercise',
@@ -494,22 +465,20 @@ function core(e) {
     'Fill a 1-litre bottle on waking and finish it by lunch.');
   const napOk = naps <= 30 && (!nap || nap === 'No' || nap === 'Under 30 min') && (!other || other === 'No');
   add('nap', napOk ? 5 : 0, napOk, 'No long daytime sleep', 'Daytime sleep: ' + (naps ? hm(naps) : [nap !== 'No' && nap, other !== 'No' && other].filter(Boolean).join(', ')),
-    'If sleepy after lunch, set a 20-minute alarm for a power nap, then splash water and start study.');
+    'If sleepy after lunch, set a 20-minute alarm for a power nap, then splash water and get back to work.');
   const out = get(e, 'time.outside') === 'Yes';
   add('outside', out ? 5 : 0, out, 'Went outside', 'Did not go outside', 'Step out for 10 minutes of daylight in the morning.');
   add('prayer', prayed(e) ? 5 : 0, prayed(e), 'Prayed' + (get(e, 'reflect.prayerMin') ? ' for ' + hm(get(e, 'reflect.prayerMin')) : ''), 'No prayer today', '');
   const appsOk = insta !== 'Reinstalled it' && !app;
   add('apps', appsOk ? 5 : 0, appsOk, 'No time-wasting app installed', [insta === 'Reinstalled it' && 'Reinstalled Instagram', app && 'Installed ' + app].filter(Boolean).join(', '),
     'Delete it tonight. When your hand reaches for it, open Dinacharya and read your plan instead.');
-  r.score = Math.round(r.score);
+  r.score = Math.round(r.score * 100 / 65);
 
   // Flags that carry no points but are named, counted and compared.
   if (after[0] === 'Phone') flag('wakephone', 'Phone was the first thing after waking', 'Keep the phone outside the bedroom; water and prayer first.', true);
   const night = nightMin(e), bed = get(e, 'time.bed'), sq = num(get(e, 'time.sleepQ'));
   if ((night && night < 360) || (sq && sq <= 2)) flag('sleep', night && night < 360 ? 'Only ' + hm(night) + ' of night sleep' : 'Poor night sleep (' + sq + '/5)', 'Lights out and phone away 7 hours before your wake time.');
   if (bed && bed >= '00:30' && bed < '06:00') flag('late', 'Slept at ' + bed, 'Phone on the charger outside the room by 11:15, lights out by 11:30.');
-  const picks = num(get(e, 'study.picks'));
-  if (picks >= 3) flag('picks', 'Picked up the phone ' + picks + ' times while studying', 'Phone in another room for every study block. Not on the desk, not face down.');
   const ang = angerRows(e);
   if (ang.length) flag('anger', 'Lost your temper ' + (ang.reduce((a, x) => a + Math.max(1, num(x.times)), 0)) + ' time(s)' + (ang.some((x) => x.who) ? ', with ' + ang.map((x) => x.who).filter(Boolean).join(', ') : ''),
     'When the heat rises, leave the room for two minutes before you answer.');
@@ -552,7 +521,6 @@ function report(e) {
   for (let i = 1; i <= 7; i++) { const p = E[addDays(e.date, -i)]; if (p && p.done) prev.push(p); }
   const avg = (f) => (prev.length ? prev.reduce((a, p) => a + num(f(p)), 0) / prev.length : null);
   r.cmp = prev.length ? [
-    ['Study', h2m(get(e, 'study.hours')), avg((p) => h2m(get(p, 'study.hours'))), 1, hm],
     ['Screen', h2m(get(e, 'phone.screen')), avg((p) => h2m(get(p, 'phone.screen'))), -1, hm],
     ['Mood (1-5)', num(get(e, 'mood.feel')), avg((p) => get(p, 'mood.feel')), 1, fmtNum],
     ['Score', r.score, avg((p) => core(p).score), 1, fmtNum],
@@ -576,13 +544,10 @@ function report(e) {
 // period(end, n): the n days ending on `end`, summed for the week, month and year review.
 const METRICS = [
   ['Day score', (e) => core(e).score, 1, (v) => fmtNum(v)],
-  ['Study a day', (e) => h2m(get(e, 'study.hours')), 1, hm],
   ['Screen a day', (e) => h2m(get(e, 'phone.screen')), -1, hm],
   ['Movies, reels a day', (e) => num(get(e, 'phone.watchMin')), -1, hm],
   ['Night sleep', nightMin, 0, hm, true],
   ['Day sleep', napsMin, -1, hm],
-  ['Questions a day', (e) => studyTot(e).qs, 1, (v) => fmtNum(v)],
-  ['Pages a day', (e) => studyTot(e).pages, 1, (v) => fmtNum(v)],
   ['Spent a day', (e) => moneyTot(e).all, -1, (v) => '₹' + Math.round(v)],
   ['Mood', (e) => num(get(e, 'mood.feel')), 1, (v) => fmtNum(v), true],
   ['Words in your own page', words, 1, (v) => fmtNum(v), true],
@@ -616,7 +581,7 @@ const ICON = {
 const FLAME = '<svg class="flame" viewBox="0 0 22 30"><path d="M11 1c1 5 7 8 7 15a7 7 0 0 1-14 0c0-4 2-6 3-8 1 3 2 4 3 4-1-4 0-8 1-11z"/></svg>';
 
 let view = { name: 'home' };
-let tick = 0;   // the one running interval (study timer on Home, the countdown on the wave screen)
+let tick = 0;   // the one running interval (the countdown on the wave screen)
 function go(v, replace) {
   view = v;
   try { history[replace ? 'replaceState' : 'pushState'](v, ''); } catch (e) { /* file:// in tests */ }
@@ -678,10 +643,10 @@ function render() {
 let unlocked = false;
 const NUDGE = {
   am: ['When did you sleep, and when did you wake?', 'How do you feel this morning?', 'What is the first thing you did today?'],
-  day: ['What is happening right now?', 'What did you just do?', 'What did you not do?', 'What is on your mind?', 'How many glasses of water so far?', 'What did you study, and for how long?', 'Any urge? Rode it out or gave in?', 'Whom did you talk to?', 'What did you eat?', 'How are you feeling, in one line?'],
-  pm: ['How did the day go?', 'What did you not do today?', 'What will you do first tomorrow?', 'Total study today? Total screen time?'],
+  day: ['What is happening right now?', 'What did you just do?', 'What did you not do?', 'What is on your mind?', 'How many glasses of water so far?', 'Any urge? Rode it out or gave in?', 'Whom did you talk to?', 'What did you eat?', 'How are you feeling, in one line?'],
+  pm: ['How did the day go?', 'What did you not do today?', 'What will you do first tomorrow?', 'Total screen time today?'],
 };
-const STARTERS = ['Water', 'Studied', 'Did not', 'Ate', 'Urge', 'Feeling', 'Slept', 'Woke', 'Talked to', 'Phone', 'Exercise', 'Prayer', 'Spent', 'Angry', 'Tomorrow'];
+const STARTERS = ['Water', 'Did not', 'Ate', 'Urge', 'Feeling', 'Slept', 'Woke', 'Talked to', 'Phone', 'Exercise', 'Prayer', 'Spent', 'Angry', 'Tomorrow'];
 let nudgeNo = Math.floor(Math.random() * 97);
 function nudge() {
   const h = new Date().getHours(), L = h >= 4 && h < 10 ? NUDGE.am.concat(NUDGE.day) : h >= 21 || h < 4 ? NUDGE.pm.concat(NUDGE.day) : NUDGE.day;
@@ -843,20 +808,6 @@ function whyCard(d) {
   const a = have[dayNo(d) % have.length], g = S.goals[a[0]];
   return open + '<span class="muted small">' + a[2] + ' ' + a[1] + '. Why you are doing this.</span><p style="font-weight:600;margin:4px 0 2px">' + esc(g.goal) + '</p>' + (g.why ? '<p class="muted small" style="margin:0">' + esc(g.why) + '</p>' : '') + '</button>';
 }
-// Study timer. Start it when you sit down; stopping it adds a card to the Study page with the minutes filled in.
-let T = LS.get('dina.timer', null);
-const clock = () => { const s = Math.max(0, Math.floor((Date.now() - T.start) / 1000)), p = (n) => String(n).padStart(2, '0'); return Math.floor(s / 3600) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60); };
-function timerToggle() {
-  if (!T) { T = { start: Date.now() }; LS.set('dina.timer', T); buzz(); render(); return; }
-  const min = Math.max(1, Math.round((Date.now() - T.start) / 60000)), en = entry(today());
-  const rows = (get(en, 'study.rows') || []).filter(filled);
-  rows.push({ min, at: hhmm(new Date(T.start)) });
-  set(en, 'study.rows', rows); set(en, 'study.hours', m2h(studyTot(en).min));
-  T = null; try { localStorage.removeItem('dina.timer'); } catch (e) { /* private mode */ }
-  touch(en); buzz(30);
-  go({ name: 'chapter', i: chIndex('study'), date: today(), quick: true });
-  toast(hm(min) + ' logged. Now add what you worked on.');
-}
 function Home(el) {
   const d = today(), e = E[d], hour = new Date().getHours();
   // First open of the morning: greet with last night's plan.
@@ -885,7 +836,6 @@ function Home(el) {
     (plan.length ? '<ul>' + plan.map((p, i) => '<li><button class="tick' + (p.done ? ' on' : '') + '" data-tick="' + i + '" aria-label="Done">' + (p.done ? '✓' : '') + '</button><div><div class="' + (p.done ? 'done-t' : '') + '">' + esc(p.what) + '</div>' + (p.line ? '<div class="muted small">' + esc(p.line) + '</div>' : '') + '</div></li>').join('') + '</ul>'
       : '<p class="muted small">Tonight\'s journal ends with tomorrow\'s plan. It shows up here next morning.</p>') + '</div>' +
     '<div class="card"><h2 style="margin:0 0 10px">Right now</h2><div class="now">' +
-    '<button class="act' + (T ? ' live' : '') + '" data-timer><span class="em">' + (T ? '⏹' : '▶️') + '</span><span><b>' + (T ? 'Stop and log' : 'Start a sitting') + '</b><span class="muted" id="tm">' + (T ? clock() : 'Study or deep work') + '</span></span></button>' +
     '<button class="act" data-go="surf"><span class="em">🌊</span><span><b>Urge to scroll</b><span class="muted">Ride it for a minute</span></span></button>' +
     '<button class="act" data-water><span class="em">💧</span><span><b>Glass of water</b><span class="muted" id="wt">' + num(get(en, 'body.water')) + ' of ' + S.waterTarget + ' today</span></span></button>' +
     '<button class="act" data-quick="' + dia + '"><span class="em">✍️</span><span><b>Write a line</b><span class="muted">' + (words(en) ? words(en) + ' words so far' : 'In my own words') + '</span></span></button>' +
@@ -907,9 +857,7 @@ function Home(el) {
   });
   el.querySelectorAll('[data-tick]').forEach((b) => b.onclick = () => { const p = plan[+b.dataset.tick]; p.done = !p.done; p.state = p.done ? 'Done' : undefined; touch(en); buzz(); render(); });
   el.querySelectorAll('[data-quick]').forEach((b) => b.onclick = () => go({ name: 'chapter', i: +b.dataset.quick, date: d, quick: true }));
-  el.querySelector('[data-timer]').onclick = timerToggle;
   el.querySelector('[data-water]').onclick = () => { set(en, 'body.water', num(get(en, 'body.water')) + 1); touch(en); buzz(); $('#wt').textContent = get(en, 'body.water') + ' of ' + S.waterTarget + ' today'; };
-  if (T) tick = setInterval(() => { const t = $('#tm'); if (t && T) t.textContent = clock(); }, 1000);
   bindCommon(el);
 }
 function carryPlan(d) {
@@ -1185,7 +1133,7 @@ const FIELD = {
         (left > 0 ? 'Not accounted for: ' + hm(left) + '.' : left < 0 ? 'That is ' + hm(-left) + ' more than a day. Check the numbers.' : 'Every minute placed.') + '</p>';
     };
     q.innerHTML = label(f) + '<div class="hours">' + HOURS.map(([k, n, c]) => '<span class="name"><i class="sw" style="background:' + c + '"></i>' + esc(n) + '</span><div data-k="' + k + '">' + durHtml(h2m(h[k])) + '</div>').join('') + '</div><div data-bar>' + bar() + '</div>' +
-      '<button class="link" data-refill>Refill study, sleep, prayer and the rest from my answers</button>' +
+      '<button class="link" data-refill>Refill sleep, prayer and the rest from my answers</button>' +
       (get(en, 'phone.screen') ? '<p class="muted small">Your screen time today was ' + hm(h2m(get(en, 'phone.screen'))) + '. Split it honestly between study and the phone rows.</p>' : '');
     q.querySelectorAll('[data-k]').forEach((w) => bindDur(w, (m) => { h[w.dataset.k] = m2h(m); touch(en); q.querySelector('[data-bar]').innerHTML = bar(); }));
     q.querySelector('[data-refill]').onclick = () => { Object.keys(AUTO).forEach((k) => { if (AUTO[k](en) > 0) h[k] = m2h(AUTO[k](en)); }); touch(en); redraw(); };
@@ -1201,7 +1149,7 @@ const FIELD = {
       m.querySelectorAll('input').forEach((inp) => inp.oninput = () => { set(en, 'body.meals.' + k + '.' + inp.dataset.f, inp.value); touch(en); });
     });
   },
-  // rows: a list of cards, each with the columns in f.cols. One renderer for naps, bites, study sittings,
+  // rows: a list of cards, each with the columns in f.cols. One renderer for naps, bites,
   // people, anger, outings and money. Column types: text, num, time, dur, long (with mic), one, many (chips).
   rows(q, f, en, redraw) {
     let rows = get(en, f.k);
@@ -1378,11 +1326,10 @@ function Report(el) {
   let acc = 0;
   const donut = tot ? '<svg viewBox="0 0 42 42">' + r.hours.map(([n, v, c]) => { const s = '<circle cx="21" cy="21" r="15.9" fill="none" stroke="' + c + '" stroke-width="6" stroke-dasharray="' + (v / tot * 100).toFixed(2) + ' ' + (100 - v / tot * 100).toFixed(2) + '" stroke-dashoffset="' + (25 - acc).toFixed(2) + '"/>'; acc += v / tot * 100; return s; }).join('') + '</svg>' : '';
   const verdict = r.score >= 80 ? 'A strong day. Do it again tomorrow.' : r.score >= 60 ? 'A passable day. The leaks below add up over a year.' : r.score >= 40 ? 'A weak day. You know exactly where it went.' : 'A wasted day. Read every line below and fix the first one tomorrow.';
-  const st = studyTot(en), money = moneyTot(en);
+  const money = moneyTot(en);
   const apps = Object.entries(get(en, 'phone.apps') || {}).filter((x) => num(x[1]) > 0).sort((a, b) => b[1] - a[1]);
   const appMax = apps.length ? apps[0][1] : 1;
   const rowsOf = (list) => '<div class="kv">' + list.filter((x) => x[1]).map((x) => '<span class="muted">' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span>').join('') + '</div>';
-  const studyRows = (get(en, 'study.rows') || []).filter((x) => x.subject || x.min);
   const ang = angerRows(en);
   el.innerHTML =
     '<div class="top"><button class="icon" data-home aria-label="Home">' + ICON.back + '</button><span class="muted small">' + esc(nice(d)) + '</span></div>' +
@@ -1400,10 +1347,6 @@ function Report(el) {
     charCard(en, rowsOf) + notesCard(en) + wordsCard(en) +
     '<h2>Do this instead</h2><div class="card"><div class="swap">' + esc(r.swap) + '</div>' +
     (r.swaps.length > 1 ? '<p class="muted small" style="margin-top:8px">Also: ' + r.swaps.slice(1, 4).map(esc).join(' ') + '</p>' : '') + '</div>' +
-    (studyRows.length || st.qs || st.pages ? '<h2>Study in detail</h2><div class="card">' + rowsOf([
-      ['Focused time', hm(h2m(get(en, 'study.hours')))], ['Of that, video', st.video ? hm(st.video) : ''], ['Pages', st.pages ? String(st.pages) : ''],
-      ['Questions', st.qs ? st.qs + (st.correct ? ', ' + st.correct + ' correct (' + Math.round(st.correct / st.qs * 100) + '%)' : '') : ''],
-    ]) + studyRows.map((x) => '<p class="small" style="margin-top:8px"><b>' + esc(x.subject || 'Study') + '</b>' + (x.kind ? ' · ' + esc(x.kind) : '') + (x.min ? ' · ' + hm(x.min) : '') + (x.source ? '<br><span class="muted">' + esc(x.source) + '</span>' : '') + '</p>').join('') + '</div>' : '') +
     (apps.length ? '<h2>Phone by app</h2><div class="card bars">' + apps.map(([n, v]) => '<span>' + esc(n) + '</span><i><b style="width:' + Math.max(3, v / appMax * 100) + '%"></b></i><span class="muted">' + hm(v) + '</span>').join('') +
       '</div>' + (get(en, 'phone.unlocks') ? '<p class="muted small">Unlocked the phone ' + get(en, 'phone.unlocks') + ' times.</p>' : '') : '') +
     (r.food.length ? '<h2>Eat this instead</h2><div class="card"><ul class="list">' + r.food.map((x) => '<li style="padding-left:0">' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
@@ -1432,8 +1375,7 @@ function stoneCard(d) {
 // What is on the back of the card changes from night to night: a true fact about today when there is one, else a line.
 function reward(d, stones) {
   const e = E[d], pool = [], week = [1, 2, 3, 4, 5, 6, 7].map((i) => E[addDays(d, -i)]).filter((x) => x && x.done);
-  const st = h2m(get(e, 'study.hours')), scr = h2m(get(e, 'phone.screen')), rd = rode(e), ago = E[addDays(d, -7)], l = lineFor(CHAPTERS[dayNo(d) % CHAPTERS.length].id, addDays(d, stones.length));
-  if (week.length >= 2 && st && week.every((p) => h2m(get(p, 'study.hours')) < st)) pool.push('<b>Your best deep-work day of the week.</b><br>' + hm(st) + '. Remember what made it possible.');
+  const scr = h2m(get(e, 'phone.screen')), rd = rode(e), ago = E[addDays(d, -7)], l = lineFor(CHAPTERS[dayNo(d) % CHAPTERS.length].id, addDays(d, stones.length));
   if (scr && scr < S.baseScreen * 60) pool.push('<b>' + hm(S.baseScreen * 60 - scr) + ' won back today.</b><br>Time your old habit would have taken.');
   if (rd) pool.push('<b>' + rd + (rd > 1 ? ' waves' : ' wave') + ' ridden out.</b><br>Each one makes the next one smaller.');
   if (ago && (get(ago, 'reflect.mistake') || '').trim()) pool.push('<span class="muted small">A week ago your biggest mistake was</span><br><b>' + esc(get(ago, 'reflect.mistake').trim()) + '</b><br><span class="muted small">And today?</span>');
@@ -1498,12 +1440,11 @@ function History(el) {
     reviews.map((d) => '<div class="card"><h2 style="margin:0 0 6px">Claude\'s review</h2><p class="claude">' + esc(A[d].weekly) + '</p></div>').join('') +
     (ds.length >= 2 ? '<h2>Trends, 30 days</h2>' : '') +
     spark('Day score', (e) => core(e).score, fmtNum) +
-    spark('Study', (e) => h2m(get(e, 'study.hours')), hm) +
     spark('Screen time', (e) => h2m(get(e, 'phone.screen')), hm) +
     spark('Night sleep', nightMin, hm) +
     spark('Weight', (e) => get(e, 'body.weight'), (v) => fmtNum(v) + ' kg') +
     spark('Mood', (e) => num(get(e, 'mood.feel')), (v) => fmtNum(v) + '/5') +
-    (ds.length ? '<h2>Every day</h2><div class="card hist">' + ds.map((d) => { const e = E[d]; return '<button data-report="' + d + '"><span>' + (get(e, 'mood.feel') ? FACES[get(e, 'mood.feel') - 1][0] : '·') + '</span><span>' + esc(nice(d, { weekday: 'short', day: 'numeric', month: 'short' })) + '</span><span class="muted small">' + hm(h2m(get(e, 'study.hours'))) + ' study</span><b>' + core(e).score + '</b></button>'; }).join('') + '</div>' : '');
+    (ds.length ? '<h2>Every day</h2><div class="card hist">' + ds.map((d) => { const e = E[d]; return '<button data-report="' + d + '"><span>' + (get(e, 'mood.feel') ? FACES[get(e, 'mood.feel') - 1][0] : '·') + '</span><span>' + esc(nice(d, { weekday: 'short', day: 'numeric', month: 'short' })) + '</span><span class="muted small">' + hm(h2m(get(e, 'phone.screen'))) + ' screen</span><b>' + core(e).score + '</b></button>'; }).join('') + '</div>' : '');
   bindCommon(el);
   el.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { view.p = +b.dataset.p; render(); });
   el.querySelector('[data-home]').onclick = () => go({ name: 'home', skipMorning: true });
@@ -1521,8 +1462,7 @@ function Settings(el) {
     '<div class="pair" style="margin-top:10px"><button class="btn ghost" id="test">Check link</button><button class="btn ghost" id="syncnow">Save all now</button></div>' +
     '<button class="btn ghost" id="restore" style="margin-top:8px">Restore from Drive</button></div>' +
     '<h2>Targets</h2><div class="card">' +
-    '<div class="spread"><span>Deep work per day</span><div data-t="studyTarget" data-unit="h">' + stepper(S.studyTarget, 'h') + '</div></div>' +
-    '<div class="spread" style="margin-top:8px"><span>Screen time limit</span><div data-t="screenTarget" data-unit="h">' + stepper(S.screenTarget, 'h') + '</div></div>' +
+    '<div class="spread"><span>Screen time limit</span><div data-t="screenTarget" data-unit="h">' + stepper(S.screenTarget, 'h') + '</div></div>' +
     '<div class="spread" style="margin-top:8px"><span>Water</span><div data-t="waterTarget" data-unit="glasses">' + stepper(S.waterTarget, 'glasses') + '</div></div>' +
     '<div class="spread" style="margin-top:8px"><span>My old screen time<span class="hint" style="display:block;margin:0">hours won back are counted from this</span></span><div data-t="baseScreen" data-unit="h">' + stepper(S.baseScreen, 'h') + '</div></div></div>' +
     '<h2>You</h2><div class="card"><label class="small">Name on the greeting</label><input type="text" id="name" value="' + esc(S.name) + '">' +
@@ -1539,7 +1479,7 @@ function Settings(el) {
     if (!wipe.dataset.sure) { wipe.dataset.sure = '1'; wipe.textContent = 'Tap again to erase today'; wipe.style.color = 'var(--bad)'; return; }
     const d = today();
     E[d] = { date: d, v: 2, updatedAt: Date.now(), step: 0, done: false };
-    T = null; try { localStorage.removeItem('dina.timer'); } catch (e) { /* private mode */ }
+    try { localStorage.removeItem('dina.timer'); } catch (e) { /* private mode */ }
     saveEntries(); syncOne(d); buzz(30);
     go({ name: 'home', skipMorning: true }); toast('Today is blank. Start again.');
   };
@@ -1621,7 +1561,6 @@ const SHORT = [
   { k: 'mood.feel', t: 'faces' },
   { k: 'time.bed', t: 'time', label: 'Slept last night at' },
   { k: 'time.wake', t: 'time', label: 'Woke up at' },
-  { k: 'study.hours', t: 'dur', as: 'h', label: 'Deep work today' },
   { k: 'phone.screen', t: 'dur', as: 'h', label: 'Screen time' },
   { k: 'diary.text', t: 'diary', small: true },
   { k: 'tomorrow.goals', t: 'goals', n: 1 },

@@ -4,8 +4,8 @@
  * the cached copy is the fallback when offline. Calls to Google (Drive bridge) are never cached.
  * Releasing: bump SHELL and the ?v= on art.js and app.js here and in index.html.
  */
-const SHELL = 'dinacharya-v8';
-const FILES = ['./', './index.html', './art.js?v=5.1.0', './app.js?v=5.1.0', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
+const SHELL = 'dinacharya-v9';
+const FILES = ['./', './index.html', './art.js?v=5.3.0', './app.js?v=5.3.0', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

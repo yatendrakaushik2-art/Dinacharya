@@ -18,7 +18,6 @@ const THEME = {
   mood:     ['#2f7fae', '#7fbde3', '#d6e9f4', '#12202b', '🌤'],
   sleep:    ['#5560b8', '#a3abf5', '#dcdef5', '#14152c', '🌙'],
   body:     ['#a86c14', '#e6ad4c', '#f6e8c8', '#241b0c', '🍛'],
-  study:    ['#8d4a2a', '#dd9a6b', '#f0dfd0', '#221710', '📚'],
   phone:    ['#b9473a', '#ea7d6e', '#f5dbd6', '#261412', '⏳'],
   people:   ['#23806f', '#6fcdb9', '#d5eee8', '#0f211e', '✨'],
   out:      ['#4c7f2c', '#9fd071', '#e1efd3', '#151f0f', '🪙'],
@@ -103,26 +102,6 @@ const SCENE = {
     s += '<path d="M33 66h46l-6 88h-34z" fill="#fff" opacity=".45"/>' + (lvl ? '<path d="M' + (56 - hw).toFixed(1) + ' ' + top.toFixed(1) + 'h' + (2 * hw).toFixed(1) + 'L73 150H39z" fill="#4fa8e0" opacity=".85"/>' : '') + '<path d="M33 66h46l-6 88h-34z" fill="none" stroke="#fff" stroke-width="2"/>';
     s += '<ellipse cx="312" cy="152" rx="32" ry="6" fill="#fff" opacity=".8"/><path d="M290 114h44v14a22 22 0 0 1-44 0z" fill="#fff"/><path d="M334 118h5a8 8 0 0 1 0 16h-7" fill="none" stroke="#fff" stroke-width="4"/><ellipse cx="312" cy="115" rx="20" ry="4" fill="' + (cups ? '#9a5a2c' : '#e3e6ea') + '"/>';
     if (cups) s += '<path d="M304 102q-5-8 0-14q5-7 0-14M318 102q-5-8 0-14q5-7 0-14" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>';
-    return svgScene(s);
-  },
-
-  // Study: a shelf. Every sitting adds a book, taller for a longer sitting, coloured by its kind. The lamp is lit once you start.
-  study(en) {
-    const rows = (get(en, 'study.rows') || []).filter((r) => r.subject || r.min).slice(0, 11), lit = rows.length > 0;
-    const kc = { Video: '#c8503c', Book: '#2f6f8f', PDF: '#5f8a3a', Notes: '#d9a441', MCQs: '#7a56a6', Revision: '#2f8a78', Work: '#b5633a', Skill: '#3f5fa8' };
-    let s = backdrop(['#3a261b', '#5a3b2a', '#6d4832']) + '<rect x="0" y="76" width="360" height="6" fill="#2a1a12"/>';
-    const R = prng(5);
-    for (let x = 14; x < 250;) { const w = 9 + R() * 9, h = 30 + R() * 26; s += '<rect x="' + x.toFixed(0) + '" y="' + (76 - h).toFixed(0) + '" width="' + w.toFixed(0) + '" height="' + h.toFixed(0) + '" fill="#8a5a3c" opacity="' + (0.25 + R() * 0.25).toFixed(2) + '"/>'; x += w + 2; }
-    s += '<rect x="0" y="162" width="360" height="9" fill="#24160f"/><rect x="0" y="171" width="360" height="29" fill="#2f1e15"/>';
-    if (lit) s += '<path d="M272 80L226 162h148L328 80z" fill="#ffd77a" opacity=".2"/>';
-    let x = 26;
-    rows.forEach((r, i) => {
-      const w = 15 + (i * 7) % 8, h = Math.round(44 + Math.min(64, num(r.min) / 2.5)), c = kc[r.kind] || '#a8763f';
-      s += '<rect x="' + x + '" y="' + (162 - h) + '" width="' + w + '" height="' + h + '" rx="2" fill="' + c + '"/><rect x="' + x + '" y="' + (170 - h) + '" width="' + w + '" height="3" fill="#f2d28a" opacity=".8"/><rect x="' + x + '" y="148" width="' + w + '" height="3" fill="#f2d28a" opacity=".8"/>';
-      x += w + 3;
-    });
-    if (!lit) s += '<rect x="40" y="150" width="62" height="12" rx="2" fill="#a8763f" opacity=".7"/><rect x="46" y="140" width="52" height="10" rx="2" fill="#2f6f8f" opacity=".6"/>';
-    s += '<path d="M272 80h56l-10-22h-36z" fill="' + (lit ? '#ffcf5a' : '#8a7458') + '"/><rect x="298" y="80" width="4" height="76" fill="#1c110b"/><ellipse cx="300" cy="160" rx="20" ry="5" fill="#1c110b"/>';
     return svgScene(s);
   },
 
@@ -303,11 +282,6 @@ const LINES = {
     ['नात्यश्नतस्तु योगोऽस्ति न चैकान्तमनश्नतः', 'Discipline is not for one who eats too much, nor for one who does not eat at all.', 'Gita 6.16'],
     ['शरीरमाद्यं खलु धर्मसाधनम्', 'The body is the first tool for every duty.', 'Kalidasa'],
   ],
-  study: [
-    ['न हि ज्ञानेन सदृशं पवित्रमिह विद्यते', 'Nothing in this world purifies like knowledge.', 'Gita 4.38'],
-    ['करत करत अभ्यास के, जड़मति होत सुजान', 'With practice upon practice, even a slow mind turns sharp.', 'Vrind'],
-    ['विद्या ददाति विनयम्', 'Learning gives humility.', 'Hitopadesha'],
-  ],
   phone: [
     ['अभ्यासेन तु कौन्तेय वैराग्येण च गृह्यते', 'The mind is held by practice and by letting go.', 'Gita 6.35'],
     ['यतो यतो निश्चरति मनश्चञ्चलमस्थिरम्', 'Wherever the restless mind wanders, bring it back.', 'Gita 6.26'],
@@ -356,7 +330,6 @@ const ASKS = {
   mood: ['What one thought kept returning today?', 'What made you smile today, even for a moment?', 'What are you worried about that you have told nobody?', 'When today did you feel most like yourself?', 'What drained you today, and what filled you?'],
   sleep: ['What were you doing in the last hour before sleep?', 'What was your first thought on waking?', 'If you slept late, what kept you up, honestly?', 'How did your body feel in the first hour of the day?'],
   body: ['When did you eat without being hungry today? What were you feeling?', 'What did your body ask for today that you did not give it?', 'Which meal are you happy about, and which one not?', 'What stopped you from exercising, or what got you to do it?'],
-  study: ['Which topic or task did you avoid today, and why?', 'What did you learn today that you could teach someone in two lines?', 'At what moment did your focus break, and what broke it?', 'What was the hardest thing you worked on today? What made it hard?', 'If you had one more hour, what would you do with it?'],
   phone: ['What were you looking for each time you picked up the phone?', 'What did the phone give you today that was really worth it?', 'What were you running from when you opened reels or YouTube?', 'Which app would you delete tonight if you were brave?'],
   people: ['Who needed you today? Were you there?', 'Whose words stayed with you today?', 'Is there someone you owe a call, an apology or a thank you?', 'What did your family do for you today that you did not notice at the time?'],
   out: ['What did you buy today that you will not remember in a week?', 'What did you see outside today that you liked?', 'What is one thing you are glad you did not buy?'],

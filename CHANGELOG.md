@@ -1,5 +1,18 @@
 # Changelog
 
+## 5.3.0 (4 Dec 2026)
+
+Study is out of Dinacharya. It is tracked in the CoreBTR Timetable app; this journal is only for what you are doing and not doing.
+
+- Front page: the study prompts ("What did you study, and for how long?", "Total study today?") and the **Studied** starter word are gone.
+- Home: the study timer ("Start a sitting") is gone; Right now keeps the urge wave, water and write a line.
+- The Study page is gone: 12 pages in the night check-in, 12 tiles on Home, no study painting, quotes or open question.
+- Score: deep work (25) and focus depth (10) no longer count. The other 65 raw points are scaled to 100, so a day is still scored out of 100. Every day is re-scored on the new scale, old days included, so scores before 5.3.0 are not comparable.
+- Also removed because they only existed for study: the study and phone-during-study flags, the Study in detail card, study in the 7-day comparison, the Study trend and the study column in history (now screen time), the study questions and pages metrics, the deep-work target in Settings, the deep-work line in the 2-minute day, and the "best deep-work day" back-of-card line.
+- The 24-hour ledger keeps its row, now named "Study (tracked in CoreBTR)", typed by hand and no longer filled from the app, so study hours are not counted as lost.
+- Old days keep their study data in the stored entry and on Drive; the app just no longer shows or scores it. The Apps Script bridge is unchanged (its Study hours and Focus columns stay blank for new days).
+- tools/test.py: checks that no timer, Studied starter or Study tile exists, that no `study` data is written, and the 12-page flow.
+
 ## 5.1.0 (4 Dec 2026)
 
 What the notes left out stays in front of you, so telling everything becomes a habit.

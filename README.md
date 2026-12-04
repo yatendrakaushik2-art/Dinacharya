@@ -2,7 +2,7 @@
 
 A daily journal for the phone, built to be kept for years. **Since 5.0 it opens on one blank box**: write what is happening in your own words, tap Keep, close. The note is stored with its time and leaves the screen. Everything else is behind a PIN, and each night Claude files the notes into the pages of the day and writes the analysis.
 
-Behind the PIN is the full journal: Every page is its own painting that changes as you fill it. In the morning it greets you with last night's plan. Through the day you log things as they happen: a study timer, a one-minute wave for the urge to scroll, a glass of water, a line in your own words. At night it walks you through the day in thirteen pages and ends with a strict Day Report. Every finished day lays one stone of a 365-stone temple. Every day is copied to Google Drive, and Claude reads it each night and writes a deeper analysis for the next morning.
+Study is not in this app: it is tracked in the CoreBTR Timetable app. Behind the PIN is the full journal: Every page is its own painting that changes as you fill it. In the morning it greets you with last night's plan. Through the day you log things as they happen: a one-minute wave for the urge to scroll, a glass of water, a line in your own words. At night it walks you through the day in twelve pages and ends with a strict Day Report. Every finished day lays one stone of a 365-stone temple. Every day is copied to Google Drive, and Claude reads it each night and writes a deeper analysis for the next morning.
 
 Live: https://yatendrakaushik2-art.github.io/Dinacharya/
 
@@ -28,17 +28,17 @@ Single-page web app. Installs to the home screen, works offline, no accounts, no
 
 | Screen | When | What is on it |
 | --- | --- | --- |
-| **Write (front page)** | Every time the app opens | The date and time, the sun on its arc, one changing question, a blank box, starter words (Water, Studied, Did not, Ate, Urge ...) that type a label for you, the mic, **Keep**, and a thread of beads that lights one bead per note. No note, number or report is ever shown here |
+| **Write (front page)** | Every time the app opens | The date and time, the sun on its arc, one changing question, a blank box, starter words (Water, Did not, Ate, Urge ...) that type a label for you, the mic, **Keep**, and a thread of beads that lights one bead per note. No note, number or report is ever shown here |
 | PIN | Lock icon on the front page | A 4-digit PIN, chosen on first use. Everything below is behind it. The door closes when you go back to the front page or leave the app for 20 seconds |
 | Morning | First open between 4 am and noon | Sunrise with a flag for each goal set last night, one line, how you feel (face and energy), "what will test you today", last night's plan with its if-then lines and planned wake time, Claude's note on yesterday |
-| Home | Any other time | The temple and how many stones are laid, today's plan with tick boxes, **Right now** (study timer, urge to scroll, glass of water, write a line), Claude's note, **Today's pages** (one tile per page, ticked once touched), one goal from the compass with its "why", this week as seven lamps, the line of the day |
-| Night check-in | Evening | Thirteen pages, listed below |
-| 2-minute day | Button on Home | Mood, sleep times, deep work, screen time, the free page and one goal for tomorrow. It still lays a stone |
+| Home | Any other time | The temple and how many stones are laid, today's plan with tick boxes, **Right now** (urge to scroll, glass of water, write a line), Claude's note, **Today's pages** (one tile per page, ticked once touched), one goal from the compass with its "why", this week as seven lamps, the line of the day |
+| Night check-in | Evening | Twelve pages, listed below |
+| 2-minute day | Button on Home | Mood, sleep times, screen time, the free page and one goal for tomorrow. It still lays a stone |
 | Urge to scroll | Wave button on Home | A 60-second countdown with a breathing cue while the sea in the picture falls, which app is pulling, what is going on, then "It passed" or "I opened it". Saved to the Phone page |
-| Day Report | After the last page | The new stone dropping into the temple and a card to turn (a true fact about the day, or a line), score out of 100, the mistakes you are repeating, where the time went and the hours not accounted for, what went wrong, what went right, character, your own words, one "do this instead", study in detail, phone by app, food swaps, money, temper, today against the last 7 days, Claude's analysis when it arrives |
+| Day Report | After the last page | The new stone dropping into the temple and a card to turn (a true fact about the day, or a line), score out of 100, the mistakes you are repeating, where the time went and the hours not accounted for, what went wrong, what went right, character, your own words, one "do this instead", phone by app, food swaps, money, temper, today against the last 7 days, Claude's analysis when it arrives |
 | Your days | Book icon | The full temple (tap a stone to open its day), days written of the last 28, hours won back from the screen, week, month and year review against the period before, the mistakes you keep making with counts, phone by app, Claude's reviews, 30-day trends, every past day |
 | Compass | Compass icon | Six life areas (career, health, family, character, money, spirit), each with a goal, why it matters and this month's next step, and a letter to yourself a year from now |
-| Settings | Gear icon | Compass, **Change the PIN**, **Start today again** (wipes today's entry on the phone and Drive), Drive link, targets (deep work, screen limit, water, old screen time), name, voice-typing language, backup file |
+| Settings | Gear icon | Compass, **Change the PIN**, **Start today again** (wipes today's entry on the phone and Drive), Drive link, targets (screen limit, water, old screen time), name, voice-typing language, backup file |
 
 The journal day starts at 4 am, so writing after midnight still counts for the day you lived.
 
@@ -51,7 +51,6 @@ Each page has its own scene, colours, watermark, a line (Gita, Kabir, old saying
 | Mood | The weather follows the face: storm to clear sky | Feeling (5 faces), the feeling named in two taps (family, then exact word), body ache, stress 1 to 5 and its cause |
 | Sleep and waking | One bright star per hour slept; the window stays lit if you slept after 12:30 | Phone put down at, slept at, time to fall asleep, times woken, woke at, out of bed at (night sleep and time lying in bed are worked out), quality and what spoiled it, each daytime sleep, first phone pick-up, first things after waking, energy in four parts of the day |
 | Body and food | A thali: each bowl fills with its meal (red for junk), the glass fills with water, the cup steams | Four meals (kind, what, how much), everything in between (name, quantity, time, source), junk and the feeling after, water, tea or coffee and the last cup's time, bath, exercise in your own words, sunlight, weight |
-| Study and deep work | A shelf: each sitting adds a book, taller for longer, coloured by kind; the lamp lights once you start | One card per sitting: subject, kind (video, book, PDF, notes, MCQs, revision, work, skill), source, time, pages, questions, correct, start time, what the wrong answers mostly were, weakest topic, where you sat, where the phone was. Total, focus depth, phone pick-ups |
 | Phone | An hourglass: fallen sand is today's screen time against your old habit, red past your limit | Total screen time, unlocks, time on each app, movies and reels with what was watched, news checking, each pull to scroll (time, app, trigger, rode it out or opened it, minutes lost), Instagram status, new useless app |
 | People and temper | You are the gold star; each person is a star joined to you, ringed red where there was anger | Each person talked to, how many times, how, how it felt, how long. Time with family with the phone away. Each time you got angry: with whom, the trigger, what you were already feeling, whether it was fair, what you should have done |
 | Outside and money | A bazaar street: footprints if you went out, a coin over the gullak for each spend (red if avoidable) | Each outing, every spend (what, amount, kind, needed or could skip) |
@@ -74,7 +73,6 @@ Each choice comes from research on self-monitoring, habits and journaling. Versi
 - **A count that cannot be broken.** A broken streak shown on screen makes people quit sooner than no streak at all (Silverman and Barasch, 2023). The temple only ever grows: a missed day leaves no hole, it only builds slower. Home shows "written N of the last 28 days" instead of a chain.
 - **If-then plans for tomorrow.** Plans that state when, where and how roughly double follow-through (Gollwitzer and Sheeran, 2006, d = 0.65 across 94 tests). The morning screen shows these lines, and Look back checks each one with a reason for every miss.
 - **Catch the urge, not just the damage.** "Seven hours wasted" cannot be fixed. "It starts in bed after lunch when I am avoiding a hard chapter" can. The wave screen logs the app, the trigger and the outcome at the moment of the pull, and a pause before opening an app is itself one of the few things shown to cut openings (Grüning et al., 2023).
-- **Output, not hours.** Practice testing and spaced revision are the two study techniques rated high-utility (Dunlosky et al., 2013). Study cards ask for questions, accuracy and what kind of mistakes, not only time and pages.
 - **Name the feeling exactly.** People who label emotions precisely act on them less destructively (Kashdan et al., 2015). Mood is two taps: the family, then the word.
 - **Real numbers for the phone.** Estimated screen time is rarely close to the logged figure (Parry et al., 2021), so the Phone page asks for Digital Wellbeing's numbers.
 - **Strict about facts, kind to the person.** Self-compassion after failure increases the effort to improve (Breines and Chen, 2012). The report names behaviour with numbers and never the person, and Look back asks what you would tell a friend.
@@ -108,7 +106,7 @@ CHANGELOG.md            release notes
 `app.js` sections:
 
 1. **Content.** `CHAPTERS` (every question), `HOURS`, `MEALS`, `CORE` (feeling words), `VIRTUES`, `AREAS` (compass). To add, remove or reword a question, edit `CHAPTERS` only. Each field has a key `k` (where the answer is stored), a type `t`, a label, and optionally `opts`, `unit`, `step` or `show` (a condition).
-2. **Storage.** `localStorage` keys `dina.entries`, `dina.settings` (includes the compass), `dina.analysis`, `dina.timer`.
+2. **Storage.** `localStorage` keys `dina.entries`, `dina.settings` (includes the compass), `dina.analysis`.
 3. **Drive sync.** `api(action, body)` posts plain text to the Apps Script URL (no CORS preflight). Saves are debounced 4 s after each change, and sent at once when the day is finished. Unsent days retry on every open and when the phone comes online. The compass is sent inside each saved day.
 4. **Day report.** `core(entry)` returns the score, the right and wrong lists, swaps, mistake keys and the time ledger for one day. It never reads another day, so it is safe to call for hundreds of days. `report(entry)` adds what needs other days: the 7-day comparison, the repeats, the food swaps and planned against actual waking. `period(end, n)` sums any n days for the review.
 5. **Screens.** One function per screen. `FIELD` holds the field types: faces, wheel, chips, count, num, time, dur, info, text, dots, energy4, hours, meals, rows (a list of cards built from a column spec), apps, kept, planCheck, good3, virtues, ask, diary, goals. A new list question is one `rows` entry in `CHAPTERS` with its `cols`; no new code.
@@ -204,7 +202,6 @@ One entry per day, keyed by `YYYY-MM-DD`:
               energy: { m, a, e, n }, outside, hours: { study, sleep, phone, watch, food, family, prayer, exercise, outside, work, other } },
   body:     { meals: { breakfast|lunch|snack|dinner: { kind, what, qty } }, bites: [{ what, qty, at, kind }], junkWhat, junkFeel,
               water, coffee, lastTea, bath: [], bathMin, exercise: [], exWhat, exMin, routine, sun, weight },
-  study:    { rows: [{ subject, kind, source, min, pages, qs, correct, at, errors: [], weak, place, phoneAt, amount }], hours, focus, picks, other },
   phone:    { screen, unlocks, apps: { YouTube: min, ... }, youtube, watchMin, watchWhat, updates,
               urges: [{ at, app, trigger: [], did: 'Rode it out'|'Opened it', min }], insta, newApp },
   people:   { talks: [{ who, times, how: [], felt, min }], family },
@@ -222,13 +219,13 @@ One entry per day, keyed by `YYYY-MM-DD`:
 }
 ```
 
-Units. `study.hours`, `phone.screen` and `time.hours.*` are decimal hours to three places (8 h 38 min is 8.633), as in version 1, so the Drive sheet columns and the Apps Script bridge did not change. Every other duration is whole minutes. Clock times are `HH:MM`. `phone.youtube` mirrors `phone.apps.YouTube` for the sheet column. `short: true` marks a 2-minute day. Days written in 1.x and 2.x still read and score.
+Units. `phone.screen` and `time.hours.*` are decimal hours to three places (8 h 38 min is 8.633), as in version 1, so the Drive sheet columns and the Apps Script bridge did not change. Every other duration is whole minutes. Clock times are `HH:MM`. `phone.youtube` mirrors `phone.apps.YouTube` for the sheet column. `short: true` marks a 2-minute day. Days written in 1.x and 2.x still read and score.
 
 ## Day score
 
-Out of 100: deep work against target 25, screen time within limit 15, focus depth 10, exercise 10, no junk 10, water against target 10, no daytime sleep over 30 minutes 5, went outside 5, prayer 5, no time-wasting app 5. Targets are in Settings. The weights have not changed since 1.0, so scores compare across versions. A 2-minute day scores only what it has.
+Out of 100 (since 5.3.0 study and focus are not scored; the remaining 65 raw points are scaled to 100): screen time within limit 15, exercise 10, no junk 10, water against target 10, no daytime sleep over 30 minutes 5, went outside 5, prayer 5, no time-wasting app 5. Targets are in Settings. From 5.3.0 every day, old ones too, is scored on the new scale, so scores compare across days but not with numbers you saw before 5.3.0. A 2-minute day scores only what it has.
 
-Flags carry no points but are named, counted and compared: random YouTube over 30 min, watching over 1 h, one app over 90 min, phone first after waking, night sleep under 6 h or rated 2 or less, slept after 12:30, phone picked up 3 or more times during study, lost temper, avoidable spending, acted on the urge, promised change not made, under half the plan done, 2 h or more of the day not accounted for, any virtue marked slipped, gave in to the pull to scroll 3 or more times.
+Flags carry no points but are named, counted and compared: random YouTube over 30 min, watching over 1 h, one app over 90 min, phone first after waking, night sleep under 6 h or rated 2 or less, slept after 12:30, lost temper, avoidable spending, acted on the urge, promised change not made, under half the plan done, 2 h or more of the day not accounted for, any virtue marked slipped, gave in to the pull to scroll 3 or more times.
 
 The stone a day lays is gold at 80 or more, then sandstone, pale sandstone and grey as the score falls.
 
@@ -240,7 +237,7 @@ pip install playwright && python3 -m playwright install chromium
 python3 tools/test.py
 ```
 
-The test seeds three days written by 1.x, then lives a day: sets the compass, runs the study timer for 25 minutes, rides out an urge to scroll, logs a spend from Home, and fills all thirteen pages against a fake Drive bridge with awkward numbers (7 min of prayer, 8 h 38 min of screen, 1 h 40 min of study, 46 min of Telegram). It checks the saved entry, the report and the new stone, the next morning, the plan check, the review, and a 2-minute day. It fails on any console error. Screenshots go to `tools/shots/` (git-ignored).
+The test seeds three days written by 1.x, then lives a day: sets the compass, rides out an urge to scroll, logs a spend from Home, and fills all twelve pages against a fake Drive bridge with awkward numbers (7 min of prayer, 8 h 38 min of screen, 46 min of Telegram). It checks the saved entry, the report and the new stone, the next morning, the plan check, the review, and a 2-minute day. It fails on any console error. Screenshots go to `tools/shots/` (git-ignored).
 
 ## Releasing
 
@@ -268,7 +265,6 @@ Four layers:
 - Voice typing needs Chrome on Android and an internet connection. Long dictation on the free page stops by itself after a pause on some phones; tap the mic again.
 - No push reminders. Set a daily phone alarm for your journaling time.
 - Screen time is typed from Digital Wellbeing. A web app cannot read it by itself.
-- The study timer measures from start to stop. It does not know if you left the desk.
 - Claude's analysis arrives the next morning, not the moment you finish. The built-in Day Report is instant.
 - The full check-in takes 15 to 20 minutes if nothing was logged during the day. Log as the day goes, or use the 2-minute day.
 - The Private page and the free page are saved to your Drive sheet like every other page, because Claude's analysis reads them. Anyone who can open that sheet can read them.

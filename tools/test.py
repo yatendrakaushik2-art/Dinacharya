@@ -1,9 +1,9 @@
 """
 Headless test for Dinacharya, in light and dark.
 
-Seeds three earlier days written by 1.x, then lives one day: sets the compass, runs the study timer, rides out an urge
-to scroll, logs a spend from Home, and goes through all thirteen pages of the night check-in against a fake Drive
-bridge, with awkward real numbers (7 min of prayer, 8 h 38 min of screen, 1 h 40 min of study). It checks the saved
+Seeds three earlier days written by 1.x, then lives one day: sets the compass, rides out an urge
+to scroll, logs a spend from Home, and goes through all twelve pages of the night check-in against a fake Drive
+bridge, with awkward real numbers (7 min of prayer, 8 h 38 min of screen). It checks the saved
 entry, the report and the new stone, the next morning, the review, and a 2-minute day. Screenshots go to tools/shots/.
 
     python3 -m http.server 8765 &      # from the repo root
@@ -95,7 +95,7 @@ def run(scheme):
         assert page.locator('#missed [data-m]').count() == 3 and page.locator('#missed .told').count() == 0, 'three missed topics should show on the front page'
         assert 'Left out on' in page.inner_text('#missed'), 'missed strip heading'
         shot('front')
-        tap(page, '[data-w="Water"]'); page.type('#note', '3 glasses. Studied anatomy 40 min, then 1 h of reels')
+        tap(page, '[data-w="Water"]'); page.type('#note', '3 glasses. Talked to Mummy 40 min, then 1 h of reels')
         tap(page, '#keep'); page.wait_for_timeout(500)
         assert page.input_value('#note') == '' and 'reels' not in page.content(), 'a kept note must not stay on the front page'
         assert page.locator('.mala .lit').count() == 1, 'one bead per note'
@@ -118,7 +118,7 @@ def run(scheme):
         assert d1['body']['water'] == 3 and d1['body']['exercise'] == ['Walk'] and d1['filled'], 'fill-blank merge wrong'
         assert '@@DAY' not in page.evaluate("() => localStorage.getItem('dina.analysis')"), 'the data line must be cut from the review text'
         assert page.locator('.temple .st').count() == 3, 'three old days should be three stones'
-        assert page.locator('.tile').count() == 13, 'one tile per page'
+        assert page.locator('.tile').count() == 12, 'one tile per page'
         shot('home')
 
         # the compass
@@ -128,14 +128,9 @@ def run(scheme):
         tap(page, '.nav [data-home]')
         assert 'Be a doctor people trust' in page.content(), 'the compass goal should show on Home'
 
-        # the study timer: 25 minutes
-        tap(page, '[data-timer]')
-        assert 'Stop and log' in page.content()
-        page.clock.fast_forward('25:00')
-        tap(page, '[data-timer]')
-        assert page.input_value('.rowcard [data-dur="min"] [data-m]') == '25', 'timer minutes not on the study card'
-        page.fill('[data-c="subject"]', 'Anatomy revision')
-        tap(page, '.nav [data-home]')
+        # 5.3: study is not in the app: no timer, no Studied starter, no Study tile
+        assert page.locator('[data-timer]').count() == 0 and page.locator('[data-w="Studied"]').count() == 0, 'study timer or Studied starter is still there'
+        assert 'Start a sitting' not in page.content() and page.locator('.tile:has-text("Study")').count() == 0, 'study should not be on Home'
 
         # an urge to scroll, ridden out
         tap(page, '[data-go="surf"]')
@@ -147,12 +142,12 @@ def run(scheme):
         assert '2 of 8 today' in page.content(), 'water taps not counted'
 
         # log one spend in the afternoon, straight from Home
-        tap(page, '[data-quick="6"]')
+        tap(page, '[data-quick="5"]')
         tap(page, 'text=Add a spend'); page.fill('[data-c="what"]', 'Zomato, burger'); page.fill('[data-c="amt"]', '249')
         tap(page, '.rowcard >> text=Online order'); tap(page, '.rowcard >> text=Could skip')
         shot('quick-money')
         tap(page, '.nav [data-home]')
-        assert page.locator('.tile.has').count() == 4, 'study, phone, food (water) and money pages should be ticked'
+        assert page.locator('.tile.has').count() == 3, 'phone, food (water) and money pages should be ticked'
 
         page.clock.set_system_time('2026-12-03T21:30:00+05:30'); page.reload(); enter(page)
         tap(page, '[data-start]')
@@ -179,18 +174,6 @@ def run(scheme):
         tap(page, '.chip:has-text("Walk")'); dur(page, '.q:has-text("Exercise time")', 0, 25)
         page.fill('.q:has-text("Weight") input', '94.2')
         shot('body')
-        nxt()
-        # 4 study: the timer's 25 min card is already there; add 1 h 40 min
-        assert page.input_value('[data-c="subject"]') == 'Anatomy revision', 'the timed sitting is missing'
-        tap(page, 'text=Add another')
-        card = page.locator('.rowcard').nth(1)
-        card.locator('[data-c="subject"]').fill('Pharmacology, ANS'); card.locator('text=Video').click(); card.locator('[data-c="source"]').fill('BTR video 4')
-        card.locator('[data-dur="min"] [data-h]').fill('1'); card.locator('[data-dur="min"] [data-m]').fill('40')
-        card.locator('[data-c="pages"]').fill('22'); card.locator('[data-c="qs"]').fill('40'); card.locator('[data-c="correct"]').fill('29')
-        card.locator('text=Forgot').click(); page.locator('.rowcard').nth(1).locator('text=On the desk').click()
-        tap(page, '.dot[data-v="3"]'); page.fill('.q:has-text("Picked up") .stepper input', '4')
-        shot('study')
-        assert page.input_value('[data-durkey="study.hours"] [data-h]') == '2' and page.input_value('[data-durkey="study.hours"] [data-m]') == '5', 'study total not filled from cards'
         nxt()
         # 5 phone: 8 h 38 min, Telegram 46 min; the afternoon's wave is listed
         dur(page, '.q:has-text("Total screen")', 8, 38)
@@ -219,7 +202,6 @@ def run(scheme):
         tap(page, '.chip:has-text("Morning")'); dur(page, '.q:has-text("Prayer time")', 0, 7)
         tap(page, '[data-refill]')
         assert page.input_value('[data-k="prayer"] [data-m]') == '7', 'prayer minutes not carried to the ledger'
-        assert page.input_value('[data-k="study"] [data-h]') == '2' and page.input_value('[data-k="study"] [data-m]') == '5'
         dur(page, '[data-k="phone"]', 5, 0)
         shot('account')
         nxt()
@@ -253,14 +235,14 @@ def run(scheme):
         shot('report')
         score = page.text_content('.ring text')
         html = page.content()
-        for want in ('Stone 4 is laid', '8 h 38 min', '1 h 40 min', 'Telegram', '46 min', 'You are repeating these', 'Screen time over limit', 'Biscuits:', '₹249', 'Papa', 'Acted on the urge', 'Not accounted for',
+        for want in ('Stone 4 is laid', '8 h 38 min', 'Telegram', '46 min', 'You are repeating these', 'Screen time over limit', 'Biscuits:', '₹249', 'Papa', 'Acted on the urge', 'Not accounted for',
                      'Slipped on being patient', 'Stayed truthful', 'Rode out 1 pull', 'Helped Papa set up his phone', 'In your own words', 'lunch ke baad series'):
             assert want in html, f'report is missing: {want}'
         e = saved[-1]
-        assert e['done'] and abs(e['phone']['screen'] - 8.633) < 0.001 and abs(e['study']['hours'] - 2.083) < 0.001, 'exact hours not saved'
+        assert e['done'] and abs(e['phone']['screen'] - 8.633) < 0.001, 'exact hours not saved'
         assert e['phone']['apps']['Telegram'] == 46 and e['phone']['youtube'] == 72 and e['reflect']['prayerMin'] == 7 and abs(e['time']['hours']['prayer'] - 0.117) < 0.001
         assert e['people']['talks'][0] == {'who': 'Mummy', 'times': 3} and e['anger']['rows'][0]['who'] == 'Papa' and e['urge']['min'] == 35 and e['body']['bathMin'] == 10
-        assert e['study']['rows'][0]['min'] == 25 and e['study']['rows'][1]['errors'] == ['Forgot'] and e['study']['rows'][1]['phoneAt'] == 'On the desk'
+        assert 'study' not in e, 'no study data should be written any more'
         assert e['phone']['urges'][0]['did'] == 'Rode it out' and e['phone']['urges'][0]['app'] == 'Instagram' and e['phone']['urges'][0]['trigger'] == ['Bored']
         assert e['mood']['core'] == 'Happy' and e['mood']['word'] == 'Motivated' and e['time']['latency'] == 25 and e['time']['outBed'] == '08:40'
         assert e['char']['virtues'] == {'truth': 'Kept', 'patience': 'Slipped'} and e['char']['goals'] == ['Career'] and 'hard chapter' in e['ask']['char']['a'] and e['ask']['char']['q']
@@ -284,7 +266,7 @@ def run(scheme):
         assert 'the phone after lunch' in page.content()
         tap(page, '[data-tick="0"]')
         # the plan is checked on the Look back page
-        tap(page, f'[data-quick="10"]')
+        tap(page, '[data-quick="9"]')
         assert "Today's plan, honestly" in page.content(), 'plan check missing on Look back'
         tap(page, '.nav [data-home]')
         tap(page, '[data-go="history"]'); page.wait_for_timeout(200)
@@ -298,12 +280,12 @@ def run(scheme):
         assert '2 h 30 min' in page.content(), 'a 1.x day does not read'
         # a 2-minute day
         page.goto(BASE); enter(page); tap(page, '[data-go="short"]')
-        tap(page, '.face[data-v="2"]'); dur(page, '.q:has-text("Deep work")', 0, 45); page.fill('.paper textarea', 'Bura din. Kuch nahi hua. Kal subah 7 baje se shuru.')
+        tap(page, '.face[data-v="2"]'); page.fill('.paper textarea', 'Bura din. Kuch nahi hua. Kal subah 7 baje se shuru.')
         shot('two-minute')
         tap(page, '[data-done]'); page.wait_for_timeout(1700)
         assert 'Stone 5 is laid' in page.content() and 'A short page still counts' in page.content(), 'the short day did not lay a stone'
         assert saved[-1]['date'] == '2026-12-04' and saved[-1]['short'] is True and saved[-1]['done']
-        page.goto(BASE); enter(page); tap(page, '[data-go="settings"]'); page.fill('[data-t="studyTarget"] input', '9'); shot('settings')
+        page.goto(BASE); enter(page); tap(page, '[data-go="settings"]'); page.fill('[data-t="screenTarget"] input', '3'); shot('settings')
         # start today again: two taps, and Drive gets the blank day
         tap(page, '#wipe'); assert 'Tap again to erase today' in page.content(); tap(page, '#wipe'); page.wait_for_timeout(300)
         assert saved[-1]['date'] == '2026-12-04' and not saved[-1]['done'] and 'diary' not in saved[-1], 'today was not wiped'

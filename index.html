@@ -202,6 +202,7 @@ textarea{min-height:76px;resize:vertical}
 .temple .new{transform-box:fill-box;animation:lay 1.4s cubic-bezier(.3,1.4,.5,1)}
 @keyframes lay{0%{opacity:0;transform:translateY(-60px)}55%{opacity:1;transform:none;filter:brightness(1.7)}100%{filter:none}}
 .now{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.now .act:last-child:nth-child(odd){grid-column:1/-1}
 .act{display:flex;align-items:center;gap:10px;padding:12px 10px;border-radius:14px;border:1px solid var(--faint);background:var(--card);text-align:left;font-size:13px;line-height:1.25;min-width:0}
 .act .em{font-size:24px;flex:none}.act b{display:block;font-size:15px;margin-bottom:2px}.act .muted{display:block;font-variant-numeric:tabular-nums}
 .act.live{border-color:var(--accent);background:var(--on)}
@@ -285,8 +286,8 @@ main.lock{min-height:100dvh;display:flex;flex-direction:column}
 <div class="wm" id="wm" aria-hidden="true"></div>
 <main id="app"></main>
 <div class="toast" id="toast"></div>
-<script src="art.js?v=5.1.0"></script>
-<script src="app.js?v=5.1.0"></script>
+<script src="art.js?v=5.3.0"></script>
+<script src="app.js?v=5.3.0"></script>
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
