@@ -139,6 +139,39 @@ textarea{min-height:76px;resize:vertical}
 .cmp .h{font-size:12px;color:var(--muted)}
 .up{color:var(--good)} .down{color:var(--bad)}
 .claude{white-space:pre-wrap}
+/* 4.0 Claude's analysis: one card per topic, rising in one after another */
+.an{display:block;background:var(--card);border:1px solid var(--faint);border-left:4px solid var(--faint);border-radius:14px;padding:10px 12px;margin:8px 0;animation:rise .55s cubic-bezier(.25,1,.5,1) both}
+.an.bad{border-left-color:var(--bad)} .an.ok{border-left-color:#d9a23a} .an.good{border-left-color:var(--good)}
+.an.verdict{border-width:1px 1px 1px 6px;background:color-mix(in srgb,var(--bad) 6%,var(--card))}
+.an summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;font-weight:600;font-size:16px}
+.an summary::-webkit-details-marker{display:none}
+.an summary:after{content:"▾";margin-left:6px;color:var(--muted);transition:transform .3s}
+.an:not([open]) summary:after{transform:rotate(-90deg)}
+.an .ti{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:var(--on);font-size:15px}
+.an .tt{flex:1}
+.pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--faint);color:var(--muted)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 16%,var(--card));color:var(--bad)}
+.pill.ok{background:color-mix(in srgb,#d9a23a 18%,var(--card));color:#b07d14}
+.pill.good{background:color-mix(in srgb,var(--good) 16%,var(--card));color:var(--good)}
+.atab{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:0;margin:10px 0 4px;font-size:14px;border-radius:10px;overflow:hidden;border:1px solid var(--faint)}
+.atab span{padding:7px 8px;border-bottom:1px solid var(--faint)}
+.atab .h{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;background:var(--bg);padding:5px 8px}
+.atab .cell{animation:slide .45s cubic-bezier(.25,1,.5,1) both}
+.atab .you{font-weight:650}.atab .you.bad{color:var(--bad)}.atab .you.good{color:var(--good)}.atab .you.ok{color:#b07d14}
+.pts{margin:8px 0 2px;padding:0 0 0 18px}
+.pts li{margin:5px 0;line-height:1.45}
+.pts li.fix{list-style:none;margin:10px 0 2px -18px;padding:8px 10px;border-radius:10px;background:var(--on);border-left:3px solid var(--accent);font-weight:500}
+.vrow{display:flex;align-items:center;gap:12px;margin:8px 0 2px}
+.ring{width:64px;height:64px;transform:rotate(-90deg)}
+.ring .rb{fill:none;stroke:var(--faint);stroke-width:6}
+.ring .rf{fill:none;stroke-width:6;stroke-linecap:round;stroke-dasharray:var(--c);stroke-dashoffset:var(--c);animation:fill 1.1s .3s cubic-bezier(.25,1,.5,1) forwards}
+.ring .rf.bad{stroke:var(--bad)}.ring .rf.ok{stroke:#d9a23a}.ring .rf.good{stroke:var(--good)}
+.ring text{transform:rotate(90deg);transform-origin:32px 32px;font-size:17px;font-weight:700;fill:var(--ink)}
+.swap-card{border-left:4px solid var(--accent)}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes slide{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+@keyframes fill{to{stroke-dashoffset:var(--o)}}
+@media (prefers-reduced-motion:reduce){.an,.atab .cell{animation:none}.ring .rf{animation:none;stroke-dashoffset:var(--o)}}
 /* history */
 .hist{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 12px;align-items:center}
 .hist button{display:contents;text-align:left}
@@ -200,8 +233,8 @@ textarea{min-height:76px;resize:vertical}
 <div class="wm" id="wm" aria-hidden="true"></div>
 <main id="app"></main>
 <div class="toast" id="toast"></div>
-<script src="art.js?v=3.0.1"></script>
-<script src="app.js?v=3.0.1"></script>
+<script src="art.js?v=4.0.0"></script>
+<script src="app.js?v=4.0.0"></script>
 <script>
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>

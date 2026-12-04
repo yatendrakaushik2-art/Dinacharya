@@ -34,7 +34,7 @@ def bridge(route):
         saved.append(body['entry'])
         res = {'ok': True, 'date': body['entry']['date']}
     elif a == 'analysis':
-        res = {'ok': True, 'rows': [{'date': '2026-12-03', 'text': 'Study was strong in the morning and fell away after lunch.',
+        res = {'ok': True, 'rows': [{'date': '2026-12-03', 'text': open(os.path.join(os.path.dirname(__file__), 'sample_analysis.txt')).read(),
                                      'swap': 'Instead of YouTube after lunch, take a 20-minute nap with an alarm.',
                                      'weekly': 'WEEK REVIEW (27 Nov to 3 Dec): screen time over the limit on 4 of 4 days.'}]}
     elif a == 'all':
@@ -232,7 +232,13 @@ def run(scheme):
         html = page.content()
         assert 'start Microbiology chapter 3' in html, 'plan missing in morning'
         assert 'At 07:00 in my room' in html, 'if-then line missing'
-        assert 'fell away after lunch' in html, 'Claude analysis missing'
+        assert 'THE ONE THING' in html and 'VERDICT' in html and 'data-full=' in html, 'Claude analysis (compact) missing'
+        assert '>PHONE<' not in html, 'morning should show only the verdict and the one thing'
+        tap(page, '[data-full]'); page.wait_for_timeout(1600)
+        shot('analysis-full')
+        h2 = page.content()
+        assert '>PHONE<' in h2 and '>SLEEP<' in h2 and 'class="atab"' in h2 and 'class="ring"' in h2 and 'li class="fix"' in h2, 'full analysis cards missing'
+        page.go_back(); page.wait_for_timeout(400)
         assert 'You planned to wake at 06:30' in html, 'planned wake time missing'
         tap(page, '.face[data-f="4"]'); page.fill('#test', 'the phone after lunch'); tap(page, '[data-go-day]'); page.wait_for_timeout(300)
         assert 'the phone after lunch' in page.content()

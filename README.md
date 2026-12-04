@@ -143,7 +143,20 @@ The bridge has not changed since 1.0. Everything added later travels in the `Ful
 
 ## Claude's nightly analysis
 
-A Claude scheduled task runs every night at 3:37 am IST. It reads the `Days` tab and its own earlier rows in `Analysis`. For each finished day without a row it reads the free page first, then the structured answers, and writes as a strict coach: where the time went with the real numbers, what the free page says that the form missed and where the two disagree, every mistake and whether it is a repeat, the triggers behind the pulls to scroll, character and which compass goals moved, food, sleep, temper, money, and the changes for tomorrow with one question to think about. Column D holds the single "instead of X, do Y". Column E holds the 7-day pattern, plus a `WEEK REVIEW` every Monday, a `MONTH REVIEW` on the 1st and a `YEAR REVIEW` on 1 January, each against the period before. Column F is the mistake ledger: each repeated mistake with its running count and whether yesterday's instruction was followed. The app pulls these rows on open and shows them on the morning screen and in that day's report. You can also ask Claude in chat at any time: "analyse my Dinacharya journal".
+A Claude scheduled task runs every night at 3:37 am IST. It reads the `Days` tab and its own earlier rows in `Analysis`. For each finished day without a row it reads the free page first, then the structured answers, and writes as a strict coach: where the time went with the real numbers, what the free page says that the form missed and where the two disagree, every mistake and whether it is a repeat, the triggers behind the pulls to scroll, character and which compass goals moved, food, sleep, temper, money, and the changes for tomorrow with one question to think about. Column D holds the single "instead of X, do Y". Column E holds the 7-day pattern, plus a `WEEK REVIEW` every Monday, a `MONTH REVIEW` on the 1st and a `YEAR REVIEW` on 1 January, each against the period before. Column F is the mistake ledger: each repeated mistake with its running count and whether yesterday's instruction was followed. The app pulls these rows on open and shows them on the morning screen and in that day's report.
+
+### Analysis format (column C, since 4.0)
+
+Column C is written in topics so it reads point by point, never as a paragraph. The app parses it into animated cards:
+
+```
+#SLEEP|bad                                   topic card; status bad | ok | good colours its edge and pill
+Bed | 00:40 | 23:30 | bad                    table row: label | you | aim | status
+- Tea at 18:00 kept sleep away for 40 min.   bullet
+> Fix: If it is 16:00, then no more tea.     fix callout
+```
+
+Topics in order: VERDICT, IN YOUR OWN WORDS, SLEEP, STUDY / WORK, PHONE, FOOD & BODY, MOOD & PEOPLE, CHARACTER & GOALS, PLAN, YESTERDAY'S INSTRUCTION, MONEY, PRIVATE, REPEATS, WHAT WENT WRONG, WHAT WENT RIGHT, HOW TO IMPROVE, THE ONE THING, QUESTION FOR YOU. Home and the morning screen show only VERDICT and THE ONE THING with a button to the full report. Rows without `#` lines fall back to plain text. Parser: `parseAnalysis()` in app.js; styles `.an`, `.atab`, `.ring` in index.html. Motion follows common UI guidance: ease-out entrances, stagger capped near 0.6 s, none under reduce-motion. You can also ask Claude in chat at any time: "analyse my Dinacharya journal".
 
 ## Data model
 

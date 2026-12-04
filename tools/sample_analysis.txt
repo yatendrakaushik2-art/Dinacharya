@@ -1,0 +1,19 @@
+#VERDICT|ok
+Half used. 2 h 10 min of deep work out of 24.
+Deep work | 2 h 10 min | 4 h+ | ok
+Screen | 5 h | under 3 h | bad
+- Study was strong in the morning and fell away after lunch.
+#SLEEP|ok
+Bed | 00:40 | 23:30 | bad
+Quality | 4/5 | 4/5 | good
+- Tea at 18:00 kept sleep away for 40 min.
+> Fix: If it is 16:00, then no more tea.
+#PHONE|bad
+Screen | 5 h | under 3 h | bad
+YouTube | 90 min | 0 | bad
+- Most of it came after lunch.
+> Fix: If lunch is over, then phone goes to the other room for 2 h.
+#THE ONE THING|bad
+- Phone out of the room after lunch would have saved 2 h.
+#QUESTION FOR YOU|ok
+- What were you avoiding at 15:00?

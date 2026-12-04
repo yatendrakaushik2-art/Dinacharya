@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.0.0 (4 Dec 2026)
+
+- Claude's analysis now reads topic by topic instead of as one long block. Column C of the Analysis tab uses a small format
+  (`#TITLE|bad|ok|good`, `Label | you | aim | status` table rows, `- ` bullets, `> Fix:` lines) and the app draws each topic
+  as its own card: icon, status pill, a You / Aim table, bullets and a fix callout. Order: Verdict, In your own words, Sleep,
+  Study / work, Phone, Food and body, Mood and people, Character and goals, Plan, Money, Repeats, What went wrong,
+  What went right, How to improve, The one thing, Question.
+- Motion: cards rise in one after another (60 ms apart, capped at 0.6 s), table rows slide in, the day-score ring fills.
+  Ease-out curves; no motion on phones set to reduce motion. Each card folds with a tap.
+- Home and the morning screen show only the Verdict and The one thing, with a button to the full analysis.
+- Old free-text analysis rows still show as before.
+- Nightly task prompt rewritten to this format (Opus 5.5, medium effort). 3 Dec analysis rewritten in it.
+- tools/test.py checks the compact and full analysis (sample in tools/sample_analysis.txt).
+
 ## 3.0.1 (3 Dec 2026)
 
 - Settings > Today > Start today again: wipes today's entry on the phone and on Drive (two taps), so the day can be filled from the start. Earlier days are not touched.

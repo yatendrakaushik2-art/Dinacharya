@@ -1,5 +1,5 @@
 /*
- * Dinacharya 3.0.1: a daily journal.
+ * Dinacharya 4.0.0: a daily journal.
  *
  * The look of every page (scene, colours, lines, questions, the temple) is in art.js, loaded before this file.
  *
@@ -17,7 +17,7 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '3.0.1';
+const VERSION = '4.0.0';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
@@ -573,6 +573,8 @@ function go(v, replace) {
   render();
 }
 addEventListener('popstate', (ev) => { view = ev.state || { name: 'home' }; render(); });
+// "Read the full analysis" on Home and the morning screen opens that day's report.
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-full]'); if (b) go({ name: 'report', date: b.dataset.full }); });
 
 // Sky: the tint and the sun's place follow the hour on home, and the chapter in the check-in.
 function sky(p) {
@@ -677,7 +679,7 @@ function Home(el) {
     '<button class="act" data-water><span class="em">💧</span><span><b>Glass of water</b><span class="muted" id="wt">' + num(get(en, 'body.water')) + ' of ' + S.waterTarget + ' today</span></span></button>' +
     '<button class="act" data-quick="' + dia + '"><span class="em">✍️</span><span><b>Write a line</b><span class="muted">' + (words(en) ? words(en) + ' words so far' : 'In my own words') + '</span></span></button>' +
     '</div></div>' +
-    claudeCard(addDays(d, -1), 'Claude on yesterday') +
+    claudeCard(addDays(d, -1), 'Claude on yesterday', true) +
     '<div class="card"><div class="spread"><h2 style="margin:0">Today\'s pages</h2><span class="muted small">' + touched + ' of ' + CHAPTERS.length + ' touched</span></div>' +
     '<p class="muted small" style="margin:2px 0 10px">Enter it when it happens. Memory at night is a poor witness.</p><div class="tiles">' +
     CHAPTERS.map((c, i) => (i === dia ? '' : tile(c, i))).join('') + tile(CHAPTERS[dia], dia) + '</div></div>' +
@@ -728,11 +730,53 @@ function weekStreak() {
   while (count(monday) >= 4) { n++; monday = addDays(monday, -7); }
   return n ? n + (n === 1 ? ' good week' : ' good weeks in a row') : '4 days makes a good week';
 }
-function claudeCard(date, title) {
+/* ---- Claude's analysis (4.0) ----
+   Column C is written in sections so it reads as cards, not a wall of text:
+     #TITLE|bad|ok|good      starts a topic card (status colours its edge)
+     Label | yours | target | bad|ok|good    a table row (4th cell optional)
+     - point                  a bullet
+     > Fix: ...               the fix for that topic, shown as a callout
+   Old free-text rows (no #) still show as before. Cards rise in one after another (stagger capped
+   at about 0.6 s), table rows slide in, the score ring fills. Reduced-motion phones get no movement. */
+const TOPIC_ICON = { verdict: '⚖️', words: '✍️', sleep: '🌙', study: '📚', work: '📚', phone: '📱', food: '🍽️', body: '🍽️', mood: '🌦️', people: '👥', temper: '🔥', character: '🪷', goals: '🧭', money: '💰', private: '🔒', wrong: '✗', right: '✓', improve: '🛠️', one: '🎯', question: '❓', pattern: '📈' };
+function topicIcon(t) { const k = Object.keys(TOPIC_ICON).find((x) => t.toLowerCase().includes(x)); return k ? TOPIC_ICON[k] : '•'; }
+function parseAnalysis(text) {
+  if (!/^#/m.test(text || '')) return null;
+  const out = []; let cur = null;
+  String(text).split('\n').forEach((raw) => {
+    const l = raw.trim(); if (!l) return;
+    if (l[0] === '#') { const [t, st] = l.slice(1).split('|').map((x) => x.trim()); cur = { title: t, st: (st || '').toLowerCase(), rows: [], items: [] }; out.push(cur); return; }
+    if (!cur) { cur = { title: 'Note', st: '', rows: [], items: [] }; out.push(cur); }
+    if (l.includes(' | ')) { const c = l.split(' | ').map((x) => x.trim()); cur.rows.push(c); return; }
+    if (l[0] === '>') { cur.items.push({ fix: l.replace(/^>\s*/, '') }); return; }
+    cur.items.push({ b: l.replace(/^[-•]\s*/, '') });
+  });
+  return out;
+}
+function ring(score) {
+  const r = 26, c = 2 * Math.PI * r, v = Math.max(0, Math.min(100, +score || 0));
+  return '<svg class="ring" viewBox="0 0 64 64" style="--c:' + c.toFixed(1) + ';--o:' + (c * (1 - v / 100)).toFixed(1) + '"><circle cx="32" cy="32" r="' + r + '" class="rb"/><circle cx="32" cy="32" r="' + r + '" class="rf ' + (v >= 60 ? 'good' : v >= 35 ? 'ok' : 'bad') + '"/><text x="32" y="37" text-anchor="middle">' + v + '</text></svg>';
+}
+function sectionHtml(sec, i, date) {
+  const delay = 'style="animation-delay:' + Math.min(i * 60, 600) + 'ms"';
+  const isV = /verdict/i.test(sec.title);
+  return '<details class="an ' + (sec.st || 'plain') + (isV ? ' verdict' : '') + '" open ' + delay + '><summary><span class="ti">' + topicIcon(sec.title) + '</span><span class="tt">' + esc(sec.title) + '</span>' +
+    (sec.st ? '<span class="pill ' + sec.st + '">' + ({ bad: 'Needs work', ok: 'Half way', good: 'Good' }[sec.st] || esc(sec.st)) + '</span>' : '') + '</summary>' +
+    (isV && E[date] && E[date].score != null ? '<div class="vrow">' + ring(E[date].score) + '<span class="muted small">Day score out of 100</span></div>' : '') +
+    (sec.rows.length ? '<div class="atab"><span class="h"></span><span class="h">You</span><span class="h">Aim</span>' + sec.rows.map((r, k) =>
+      '<span class="cell" style="animation-delay:' + Math.min(i * 60 + 120 + k * 50, 1100) + 'ms">' + esc(r[0]) + '</span><span class="cell you ' + (r[3] || '').toLowerCase() + '" style="animation-delay:' + Math.min(i * 60 + 120 + k * 50, 1100) + 'ms">' + esc(r[1] || '') + '</span><span class="cell muted" style="animation-delay:' + Math.min(i * 60 + 120 + k * 50, 1100) + 'ms">' + esc(r[2] || '') + '</span>').join('') + '</div>' : '') +
+    (sec.items.length ? '<ul class="pts">' + sec.items.map((x) => x.fix ? '<li class="fix">' + esc(x.fix) + '</li>' : '<li>' + esc(x.b) + '</li>').join('') + '</ul>' : '') + '</details>';
+}
+function claudeCard(date, title, compact) {
   const a = A[date];
   if (!a || !a.text) return '';
-  return '<div class="card"><h2 style="margin:0 0 6px">' + title + '</h2><p class="claude">' + esc(a.text) + '</p>' +
+  const secs = parseAnalysis(a.text);
+  if (!secs) return '<div class="card"><h2 style="margin:0 0 6px">' + title + '</h2><p class="claude">' + esc(a.text) + '</p>' +
     (a.swap ? '<div class="swap">' + esc(a.swap) + '</div>' : '') + (a.weekly ? '<p class="muted small claude">' + esc(a.weekly) + '</p>' : '') + '</div>';
+  const pick = compact ? secs.filter((x) => /verdict|one thing/i.test(x.title)) : secs;
+  return '<div class="anwrap"><h2 style="margin:18px 0 6px">' + title + '</h2>' + pick.map((x, i) => sectionHtml(x, i, date)).join('') +
+    (a.swap ? '<div class="card swap-card an" style="animation-delay:' + Math.min(pick.length * 60, 660) + 'ms"><b>Tomorrow, instead of that, this:</b><p>' + esc(a.swap) + '</p></div>' : '') +
+    (compact ? '<button class="btn ghost" data-full="' + date + '" style="margin-top:8px">Read the full analysis, topic by topic</button>' : (a.weekly ? '<div class="card an"><b>Patterns and reviews</b><p class="small claude">' + esc(a.weekly) + '</p></div>' : '')) + '</div>';
 }
 
 /* ---- Morning ---- */
@@ -748,7 +792,7 @@ function Morning(el) {
     '<div class="q"><label for="test">What will test you today?<span class="hint">name it now, meet it ready</span></label><input type="text" id="test" placeholder="e.g. the phone after lunch"></div>' +
     (plan.length ? '<h2>You planned for today</h2><div class="card plan"><ul>' + plan.map((p) => '<li><span class="tick"></span><div><div>' + esc(p.what) + '</div>' + (p.line ? '<div class="muted small">' + esc(p.line) + '</div>' : '') + '</div></li>').join('') + '</ul>' +
       (en.planGuard ? '<div class="swap small">' + esc(en.planGuard) + '</div>' : '') + '</div>' : '<p class="muted" style="margin-top:16px">No plan from last night. Write one tonight and it will be waiting here.</p>') +
-    claudeCard(addDays(d, -1), 'Claude on yesterday') +
+    claudeCard(addDays(d, -1), 'Claude on yesterday', true) +
     '<div class="nav"><div class="in" style="grid-template-columns:1fr 2fr"><button class="btn ghost" data-skip>Later</button><button class="btn" data-go-day disabled>Start the day</button></div></div>';
   const ready = () => { el.querySelector('[data-go-day]').disabled = !feel; };
   el.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { feel = +b.dataset.f; el.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('on', x === b)); ready(); });
