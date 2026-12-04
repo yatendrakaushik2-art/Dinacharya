@@ -122,7 +122,9 @@ The 4.x journal asked for 15 to 20 minutes of forms a night. That is time with t
 2. **Hide.** `render()` sends every screen except Write through `Lock()` until the PIN is entered. The PIN is stored as a short hash in settings. It is a curtain against someone picking up the phone, not encryption: the data in `localStorage` is plain.
 3. **Fill.** The nightly task reads the notes and writes, besides the analysis, the day as structured data: one last line in column E of the `Analysis` tab, `@@DAY {json}`, in the shape of the [data model](#data-model). `pullAnalysis()` cuts that line off (`splitFilled()`), and `fillDay()` merges it into the day with `mergeBlank()`: only blank fields are filled, so anything typed into a page by hand wins. The day is then marked `filled` and `done`, lays its stone, gets a Day Report and counts in the week, month and year review. The filled day is sent back to the `Days` tab.
 
-Rules for the filled day: only what the notes say, never a guess; a topic not mentioned stays blank and is listed in the analysis under NOT WRITTEN so it gets noted the next day.
+Rules for the filled day: only what the notes say, never a guess; a topic not mentioned stays blank.
+
+4. **Remind (5.1).** The analysis carries a card `#MISSED IN THE NOTES` with three bullets, `Topic: what to write`: the three most useful things the day's notes left out. `missedOf()` reads that card from the newest analysis (at most two days old) and `paintMissed()` draws it above the box on the front page. Tapping a topic types its label; a topic is ticked once any note of today names it. Only topic names are shown, never note text, so the front page stays safe to open in front of anyone.
 
 **Forgot the PIN:** open your own bridge /exec link and tap **Link Dinacharya to Drive**. A link equal to the one already saved on the phone clears the PIN.
 
@@ -173,7 +175,19 @@ Bed | 00:40 | 23:30 | bad                    table row: label | you | aim | stat
 > Fix: If it is 16:00, then no more tea.     fix callout
 ```
 
-Topics in order: VERDICT, IN YOUR OWN WORDS, NOT WRITTEN, SLEEP, STUDY / WORK, PHONE, FOOD & BODY, MOOD & PEOPLE, CHARACTER & GOALS, PLAN, YESTERDAY'S INSTRUCTION, MONEY, PRIVATE, REPEATS, WHAT WENT WRONG, WHAT WENT RIGHT, HOW TO IMPROVE, THE ONE THING, QUESTION FOR YOU. Home and the morning screen show only VERDICT and THE ONE THING with a button to the full report. Rows without `#` lines fall back to plain text. Parser: `parseAnalysis()` in app.js; styles `.an`, `.atab`, `.ring` in index.html. Motion follows common UI guidance: ease-out entrances, stagger capped near 0.6 s, none under reduce-motion. You can also ask Claude in chat at any time: "analyse my Dinacharya journal".
+Topics in order: VERDICT, IN YOUR OWN WORDS, YOUR THINKING, IDEAS, MISSED IN THE NOTES, SLEEP, STUDY / WORK, PHONE, FOOD & BODY, MOOD & PEOPLE, CHARACTER & GOALS, PLAN, YESTERDAY'S INSTRUCTION, MONEY, PRIVATE, REPEATS, WHAT WENT WRONG, WHAT WENT RIGHT, HOW TO IMPROVE, THE ONE THING, QUESTION FOR YOU. Home and the morning screen show only VERDICT and THE ONE THING with a button to the full report. Rows without `#` lines fall back to plain text. Parser: `parseAnalysis()` in app.js; styles `.an`, `.atab`, `.ring` in index.html. Motion follows common UI guidance: ease-out entrances, stagger capped near 0.6 s, none under reduce-motion. You can also ask Claude in chat at any time: "analyse my Dinacharya journal".
+
+### Claude's filing (outside the app)
+
+Since 4 Dec 2026 the same nightly task also organises each day so that any later question can be answered from the right place. None of this is read by the app; it is for Claude in chat.
+
+| Where | What | Use |
+|---|---|---|
+| Tab `Log` | The master log. One row per single fact: Date, Time, Category, Item, Number, Unit, His words, About, Status | Topic questions: ideas, thoughts, a person, what was watched |
+| Tab `Day index` | One row per day: weekday, notes count, the day in one line, topics present, water, study min, watching min, sleep h, ideas and people, day file ID | Weekly totals and finding a date |
+| Drive folder `Day Files` | One Google Doc per day: raw notes, numbers, thoughts, ideas, people, personal info, plans, the analysis | Reading one past day in full |
+
+Categories in `Log`: Water, Tea/Coffee, Food, Sleep, Study, Watching, Phone, Exercise, Bath, Prayer, Weight, Health, Mood, Thought, Urge, Doing now, Plan, People, About a person, Personal info, Idea: poster, Idea: app, Idea: other, Money, Outing, Private, Other. Water rows hold the glasses added by that note, so a day's rows sum to its total. Rows are only ever appended.
 
 ## Data model
 

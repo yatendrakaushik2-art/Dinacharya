@@ -90,11 +90,19 @@ def run(scheme):
         page.reload()
         # 5.0: the app opens on one blank box. A kept note leaves the screen, lands in the day with its time, and goes to Drive.
         assert page.locator('#note').count() == 1 and page.locator('.tile').count() == 0, 'the app should open on the blank page'
+        # 5.1: the three things the last analysed day left out sit above the box; naming one in a note ticks it
+        page.wait_for_selector('#missed [data-m]')
+        assert page.locator('#missed [data-m]').count() == 3 and page.locator('#missed .told').count() == 0, 'three missed topics should show on the front page'
+        assert 'Left out on' in page.inner_text('#missed'), 'missed strip heading'
         shot('front')
         tap(page, '[data-w="Water"]'); page.type('#note', '3 glasses. Studied anatomy 40 min, then 1 h of reels')
         tap(page, '#keep'); page.wait_for_timeout(500)
         assert page.input_value('#note') == '' and 'reels' not in page.content(), 'a kept note must not stay on the front page'
         assert page.locator('.mala .lit').count() == 1, 'one bead per note'
+        assert page.locator('#missed .told').count() == 1 and page.locator('#missed [data-m="Water"].told').count() == 1, 'a note naming the topic should tick it'
+        tap(page, '#missed [data-m="Sleep"]')
+        assert page.input_value('#note') == 'Sleep: ', 'tapping a missed topic types its label'
+        page.fill('#note', '')
         page.wait_for_timeout(300)
         assert saved and saved[-1]['notes'][0]['text'].startswith('Water: 3 glasses') and saved[-1]['notes'][0]['at'] == '15:30', 'note not sent to Drive'
         shot('front-kept')

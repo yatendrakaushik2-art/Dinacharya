@@ -1,5 +1,5 @@
 /*
- * Dinacharya 5.0.0: a daily journal.
+ * Dinacharya 5.1.0: a daily journal.
  *
  * Since 5.0 the app opens on one blank page (Write). Notes typed there are kept with the time and hidden at once.
  * Everything else sits behind a PIN. At night Claude turns the notes into the full day (see README, "Quick notes").
@@ -20,7 +20,7 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '5.0.0';
+const VERSION = '5.1.0';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
@@ -687,6 +687,31 @@ function nudge() {
   const h = new Date().getHours(), L = h >= 4 && h < 10 ? NUDGE.am.concat(NUDGE.day) : h >= 21 || h < 4 ? NUDGE.pm.concat(NUDGE.day) : NUDGE.day;
   return L[nudgeNo % L.length];
 }
+// 5.1: the three things the last analysed day's notes left out, kept in front of him while he writes.
+// Claude writes them as the card "#MISSED IN THE NOTES" (three bullets, "Topic: what to write"). Topics only, never his words.
+function missedOf() {
+  const d = Object.keys(A).sort().pop();
+  if (!d || d < addDays(today(), -2)) return null;
+  const sec = (parseAnalysis(A[d].text) || []).find((x) => /^missed/i.test(x.title));
+  if (!sec) return null;
+  const items = sec.items.filter((x) => x.b).slice(0, 3).map((x) => { const i = x.b.indexOf(':'); return i > 0 ? { k: x.b.slice(0, i).trim(), say: x.b.slice(i + 1).trim() } : { k: x.b.trim(), say: '' }; });
+  return items.length ? { date: d, items } : null;
+}
+// A topic counts as told once any of today's notes names it (tapping it types the label, so this is one tap and a number).
+function paintMissed() {
+  const box = document.querySelector('#missed'), ta = document.querySelector('#note');
+  if (!box || !ta) return;
+  const m = missedOf();
+  if (!m) { box.innerHTML = ''; return; }
+  const said = notesOf(E[today()]).map((n) => n.text.toLowerCase()).join('\n');
+  const left = m.items.filter((x) => !said.includes(x.k.toLowerCase())).length;
+  box.innerHTML = '<p class="muted small">' + (left ? 'Left out on ' + esc(nice(m.date, { weekday: 'short', day: 'numeric', month: 'short' })) + '. Tell me today:' : 'All three told today. Keep going.') + '</p>' +
+    m.items.map((x) => { const ok = said.includes(x.k.toLowerCase()); return '<button data-m="' + esc(x.k) + '"' + (ok ? ' class="told"' : '') + '><i>' + (ok ? '✓' : '') + '</i><b>' + esc(x.k) + '</b><span>' + esc(x.say) + '</span></button>'; }).join('');
+  box.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => {
+    ta.value += (ta.value && !/\n$/.test(ta.value) ? '\n' : '') + b.dataset.m + ': ';
+    LS.set('dina.draft', ta.value); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  });
+}
 // The day's thread of beads: one lights for every note kept. It shows how many, never what.
 function beads(n) {
   const total = Math.max(27, Math.ceil(n / 27) * 27), w = 320, per = 27, rows = total / per;
@@ -717,6 +742,7 @@ function Write(el) {
     '<button class="icon door' + (unseen ? ' dot1' : '') + '" data-go="home" aria-label="Open the journal">' + ICON.lock + '</button></div>' +
     arc(dayP) +
     '<h1 class="ask" id="ask">' + esc(nudge()) + '</h1>' +
+    '<div class="missed" id="missed"></div>' +
     '<div class="pad" id="padbox"><textarea id="note" placeholder="Write it your way. Any language. I will file it tonight." autocomplete="off">' + esc(LS.get('dina.draft', '')) + '</textarea></div>' +
     '<div class="starts" id="starts">' + STARTERS.map((w) => '<button data-w="' + esc(w) + '">' + esc(w) + '</button>').join('') + '</div>' +
     '<div class="keeprow">' + (voice ? '<button class="micb" id="micb" aria-label="Speak">' + ICON.mic + '</button>' : '') + '<button class="btn" id="keep">Keep</button></div>' +
@@ -724,7 +750,7 @@ function Write(el) {
   const ta = el.querySelector('#note'), keep = el.querySelector('#keep'), kept = el.querySelector('#kept');
   ta.oninput = () => LS.set('dina.draft', ta.value);
   const after = (n) => {
-    nudgeNo++; el.querySelector('#ask').textContent = nudge();
+    nudgeNo++; el.querySelector('#ask').textContent = nudge(); paintMissed();
     el.querySelector('#beads').innerHTML = beads(count());
     kept.innerHTML = n ? 'Kept at ' + n.at + '. <button class="link" id="undo" style="padding:0">Undo</button>' : keptLine(count());
     const u = el.querySelector('#undo');
@@ -763,6 +789,7 @@ function Write(el) {
   }
   tick = setInterval(() => { const t = $('#now'); if (t) t.textContent = hhmm(new Date()); }, 20000);
   bindCommon(el);
+  paintMissed();
   try { ta.focus({ preventScroll: true }); } catch (e) { /* no focus without a tap on some phones */ }
 }
 const keptLine = (n) => (n ? n + (n === 1 ? ' note' : ' notes') + ' kept today. ' : '') + (S.driveUrl ? 'Claude files the day tonight.' : 'Saved on this phone.');
@@ -926,7 +953,7 @@ function weekStreak() {
      > Fix: ...               the fix for that topic, shown as a callout
    Old free-text rows (no #) still show as before. Cards rise in one after another (stagger capped
    at about 0.6 s), table rows slide in, the score ring fills. Reduced-motion phones get no movement. */
-const TOPIC_ICON = { verdict: '⚖️', words: '✍️', sleep: '🌙', study: '📚', work: '📚', phone: '📱', food: '🍽️', body: '🍽️', mood: '🌦️', people: '👥', temper: '🔥', character: '🪷', goals: '🧭', money: '💰', private: '🔒', wrong: '✗', right: '✓', improve: '🛠️', one: '🎯', question: '❓', pattern: '📈' };
+const TOPIC_ICON = { missed: '📝', thinking: '💭', idea: '💡', verdict: '⚖️', words: '✍️', sleep: '🌙', study: '📚', work: '📚', phone: '📱', food: '🍽️', body: '🍽️', mood: '🌦️', people: '👥', temper: '🔥', character: '🪷', goals: '🧭', money: '💰', private: '🔒', wrong: '✗', right: '✓', improve: '🛠️', one: '🎯', question: '❓', pattern: '📈' };
 function topicIcon(t) { const k = Object.keys(TOPIC_ICON).find((x) => t.toLowerCase().includes(x)); return k ? TOPIC_ICON[k] : '•'; }
 function parseAnalysis(text) {
   if (!/^#/m.test(text || '')) return null;
@@ -1646,6 +1673,7 @@ go({ name: 'write' }, true);
 addEventListener('online', syncAll);
 syncAll().then((fresh) => {
   if (fresh && view.name === 'home' && unlocked) render();
+  if (view.name === 'write') paintMissed();
   const door = document.querySelector('.door'), last = Object.keys(A).sort().pop();
   if (door && last && S.seen !== last) door.classList.add('dot1');
 });

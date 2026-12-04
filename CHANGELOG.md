@@ -1,5 +1,14 @@
 # Changelog
 
+## 5.1.0 (4 Dec 2026)
+
+What the notes left out stays in front of you, so telling everything becomes a habit.
+
+- Front page: above the blank box, the three things the last analysed day's notes left out ("Left out on Thu 3 Dec. Tell me today:"), each with a short hint of what to write. Tap one and its label is typed for you. Once a note of today names the topic it is ticked and struck through. Topics only: nothing you wrote is ever shown there.
+- They come from a new analysis card, `#MISSED IN THE NOTES` (three bullets, `Topic: what to write`), written by the nightly task. No card, or an analysis older than two days, shows nothing.
+- Nightly task now also organises the day outside the app: a master log (tab `Log`, one row per fact), a date index (tab `Day index`) and one day file per day in Drive. New analysis cards `YOUR THINKING` and `IDEAS`. See README, "Claude's filing".
+- tools/test.py covers the strip (three shown, tick on naming, tap types the label).
+
 ## 5.0.0 (4 Dec 2026)
 
 Ready to go: open, write, close. Filling forms with the phone in the hand was costing more than it gave.
