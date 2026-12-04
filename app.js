@@ -1,5 +1,8 @@
 /*
- * Dinacharya 4.0.0: a daily journal.
+ * Dinacharya 5.0.0: a daily journal.
+ *
+ * Since 5.0 the app opens on one blank page (Write). Notes typed there are kept with the time and hidden at once.
+ * Everything else sits behind a PIN. At night Claude turns the notes into the full day (see README, "Quick notes").
  *
  * The look of every page (scene, colours, lines, questions, the temple) is in art.js, loaded before this file.
  *
@@ -17,7 +20,7 @@
 
 /* ========== 1. Content ========== */
 
-const VERSION = '4.0.0';
+const VERSION = '5.0.0';
 
 const FACES = [['😞', 'Very low'], ['🙁', 'Low'], ['😐', 'Okay'], ['🙂', 'Good'], ['😄', 'Great']];
 
@@ -98,7 +101,8 @@ const sunday = (e) => new Date(e.date + 'T12:00:00').getDay() === 0;
 const hhmm = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 const pulls = (e) => (get(e, 'phone.urges') || []).filter((u) => u.did);
 const rode = (e) => pulls(e).filter((u) => u.did === 'Rode it out').length;
-const words = (e) => ((get(e, 'diary.text') || '').trim().match(/\S+/g) || []).length;
+const notesOf = (e) => ((e && e.notes) || []).filter((n) => n && n.text);
+const words = (e) => ((get(e, 'diary.text') || '') + ' ' + notesOf(e).map((n) => n.text).join(' ')).trim().split(/\s+/).filter(Boolean).length;
 // Has this answer anything in it? Empty rows, empty goal cards and zero counters do not count.
 const filled = (v) => v != null && v !== '' && v !== 0 && v !== false && (typeof v !== 'object' || Object.values(v).some(filled));
 
@@ -359,7 +363,9 @@ function touch(e) {
 // Every call is a POST of plain text to the Apps Script web app, which avoids a CORS preflight.
 async function api(action, body) {
   if (!S.driveUrl) throw new Error('No Drive link');
-  const r = await fetch(S.driveUrl, { method: 'POST', body: JSON.stringify(Object.assign({ action }, body || {})), headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+  const text = JSON.stringify(Object.assign({ action }, body || {}));
+  // keepalive lets a save finish even if the app is closed right after a note is kept (browsers allow it up to 64 KB)
+  const r = await fetch(S.driveUrl, { method: 'POST', body: text, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, keepalive: action === 'save' && text.length < 60000 });
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || 'Drive said no');
   return j;
@@ -382,18 +388,61 @@ function compassOut() {
 }
 async function syncAll() {
   for (const d of Object.keys(E)) await syncOne(d);
-  return pullAnalysis();
+  const fresh = await pullAnalysis();
+  for (const d of Object.keys(E)) await syncOne(d);   // days Claude just filled go back to Drive complete
+  return fresh;
 }
 async function pullAnalysis() {
   if (!S.driveUrl) return false;
   try {
     const j = await api('analysis', { since: addDays(today(), -45) });
     const before = JSON.stringify(A);
-    (j.rows || []).forEach((r) => { A[r.date] = { text: r.text, swap: r.swap, weekly: r.weekly }; });
+    let filledAny = false;
+    (j.rows || []).forEach((r) => {
+      const [weekly, day] = splitFilled(r.weekly);
+      A[r.date] = { text: r.text, swap: r.swap, weekly };
+      if (day && fillDay(r.date, day)) filledAny = true;
+    });
+    if (filledAny) saveEntries();
     LS.set('dina.analysis', A);
     return JSON.stringify(A) !== before;
   } catch (err) { return false; /* offline: keep what we have */ }
 }
+// Claude's filled day rides at the end of the Analysis tab's column E as one line: "@@DAY {json}" (no bridge change needed).
+function splitFilled(weekly) {
+  const w = weekly || '', at = w.lastIndexOf('@@DAY');
+  if (at < 0) return [w, null];
+  let day = null;
+  try { day = JSON.parse(w.slice(at + 5).trim()); } catch (e) { /* a broken line fills nothing */ }
+  return [w.slice(0, at).trim(), day && typeof day === 'object' ? day : null];
+}
+const KEEP_OWN = ['date', 'v', 'updatedAt', 'syncedAt', 'step', 'done', 'notes', 'compass', 'score', 'short', 'filled', 'filledSig'];
+// Fill only what is blank: anything he entered himself always wins over what Claude read from the notes.
+function mergeBlank(to, from, top) {
+  Object.keys(from).forEach((k) => {
+    if (top && KEEP_OWN.includes(k)) return;
+    const v = from[k];
+    if (v && typeof v === 'object' && !Array.isArray(v)) { if (!to[k] || typeof to[k] !== 'object' || Array.isArray(to[k])) to[k] = {}; mergeBlank(to[k], v); }
+    else if (!filled(to[k]) && filled(v)) to[k] = v;
+  });
+}
+function fillDay(date, day) {
+  const sig = String(JSON.stringify(day).length), e = entry(date);
+  if (e.filledSig === sig) return false;
+  mergeBlank(e, day, true);
+  e.filled = true; e.filledSig = sig; e.done = true; e.updatedAt = Date.now();
+  return true;
+}
+// Quick notes: the front page. Each note is kept with its time and never shown there again.
+function keepNote(text) {
+  text = (text || '').trim();
+  if (!text) return null;
+  const en = entry(today()), n = { t: Date.now(), at: hhmm(new Date()), text };
+  (en.notes = en.notes || []).push(n);
+  touch(en); clearTimeout(saveTimer); syncOne(en.date);
+  return n;
+}
+const pinHash = (p) => { let h = 5381; for (const c of 'dina:' + p) h = ((h << 5) + h + c.charCodeAt(0)) >>> 0; return h.toString(36); };
 async function restoreFromDrive() {
   try {
     const j = await api('all');
@@ -561,6 +610,7 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5"/><path d="M8 7h8M8 11h6"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
 };
 const FLAME = '<svg class="flame" viewBox="0 0 22 30"><path d="M11 1c1 5 7 8 7 15a7 7 0 0 1-14 0c0-4 2-6 3-8 1 3 2 4 3 4-1-4 0-8 1-11z"/></svg>';
@@ -572,7 +622,7 @@ function go(v, replace) {
   try { history[replace ? 'replaceState' : 'pushState'](v, ''); } catch (e) { /* file:// in tests */ }
   render();
 }
-addEventListener('popstate', (ev) => { view = ev.state || { name: 'home' }; render(); });
+addEventListener('popstate', (ev) => { view = ev.state || { name: 'write' }; render(); });
 // "Read the full analysis" on Home and the morning screen opens that day's report.
 document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-full]'); if (b) go({ name: 'report', date: b.dataset.full }); });
 
@@ -616,10 +666,141 @@ function render() {
   clearInterval(tick); afterTouch = null;
   el.innerHTML = '';
   el.className = 'fade';
-  const r = { home: Home, morning: Morning, chapter: Chapter, report: Report, history: History, settings: Settings, compass: Compass, surf: Surf, short: Short }[view.name] || Home;
+  if (view.name === 'write') unlocked = false;          // stepping back to the front page closes the door
+  else if (!unlocked) return Lock(el);                   // everything but the front page needs the PIN
+  const r = { write: Write, home: Home, morning: Morning, chapter: Chapter, report: Report, history: History, settings: Settings, compass: Compass, surf: Surf, short: Short }[view.name] || Home;
   r(el);
   void el.offsetWidth;
   scrollTo(0, 0);
+}
+
+/* ---- Write: the front page. One blank box. Nothing written is ever shown here. ---- */
+let unlocked = false;
+const NUDGE = {
+  am: ['When did you sleep, and when did you wake?', 'How do you feel this morning?', 'What is the first thing you did today?'],
+  day: ['What is happening right now?', 'What did you just do?', 'What did you not do?', 'What is on your mind?', 'How many glasses of water so far?', 'What did you study, and for how long?', 'Any urge? Rode it out or gave in?', 'Whom did you talk to?', 'What did you eat?', 'How are you feeling, in one line?'],
+  pm: ['How did the day go?', 'What did you not do today?', 'What will you do first tomorrow?', 'Total study today? Total screen time?'],
+};
+const STARTERS = ['Water', 'Studied', 'Did not', 'Ate', 'Urge', 'Feeling', 'Slept', 'Woke', 'Talked to', 'Phone', 'Exercise', 'Prayer', 'Spent', 'Angry', 'Tomorrow'];
+let nudgeNo = Math.floor(Math.random() * 97);
+function nudge() {
+  const h = new Date().getHours(), L = h >= 4 && h < 10 ? NUDGE.am.concat(NUDGE.day) : h >= 21 || h < 4 ? NUDGE.pm.concat(NUDGE.day) : NUDGE.day;
+  return L[nudgeNo % L.length];
+}
+// The day's thread of beads: one lights for every note kept. It shows how many, never what.
+function beads(n) {
+  const total = Math.max(27, Math.ceil(n / 27) * 27), w = 320, per = 27, rows = total / per;
+  let out = '<svg class="mala" viewBox="0 0 ' + w + ' ' + (rows * 16) + '" aria-hidden="true">';
+  for (let r = 0; r < rows; r++) {
+    out += '<path d="M8 ' + (r * 16 + 8) + ' H' + (w - 8) + '"/>';
+    for (let i = 0; i < per; i++) { const k = r * per + i; out += '<circle class="' + (k < n ? 'lit' : '') + (k === n - 1 ? ' new' : '') + '" cx="' + (10 + i * (w - 20) / (per - 1)).toFixed(1) + '" cy="' + (r * 16 + 8) + '" r="' + (k < n ? 4.2 : 2.6) + '"/>'; }
+  }
+  return out + '</svg>';
+}
+function commitDraft() {
+  const ta = document.querySelector('#note'), text = ta ? ta.value : LS.get('dina.draft', '');
+  const n = keepNote(text);
+  LS.set('dina.draft', '');
+  if (ta) ta.value = '';
+  return n;
+}
+function Write(el) {
+  const d = today(), hour = new Date().getHours(), dayP = Math.max(0, Math.min(1, (hour - 5) / 17));
+  paint('home'); sky(dayP);
+  const wm = $('#wm'); if (wm) wm.textContent = '';
+  const count = () => notesOf(E[today()]).length;
+  const fresh = Object.keys(A).sort().pop(), unseen = fresh && S.seen !== fresh;
+  const voice = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+  el.className = 'fade write';
+  el.innerHTML =
+    '<div class="top"><span class="muted small">' + esc(nice(d, { weekday: 'long', day: 'numeric', month: 'short' })) + ' · <span id="now">' + hhmm(new Date()) + '</span></span>' +
+    '<button class="icon door' + (unseen ? ' dot1' : '') + '" data-go="home" aria-label="Open the journal">' + ICON.lock + '</button></div>' +
+    arc(dayP) +
+    '<h1 class="ask" id="ask">' + esc(nudge()) + '</h1>' +
+    '<div class="pad" id="padbox"><textarea id="note" placeholder="Write it your way. Any language. I will file it tonight." autocomplete="off">' + esc(LS.get('dina.draft', '')) + '</textarea></div>' +
+    '<div class="starts" id="starts">' + STARTERS.map((w) => '<button data-w="' + esc(w) + '">' + esc(w) + '</button>').join('') + '</div>' +
+    '<div class="keeprow">' + (voice ? '<button class="micb" id="micb" aria-label="Speak">' + ICON.mic + '</button>' : '') + '<button class="btn" id="keep">Keep</button></div>' +
+    '<div class="thread"><div id="beads">' + beads(count()) + '</div><p class="muted small" id="kept">' + keptLine(count()) + '</p></div>';
+  const ta = el.querySelector('#note'), keep = el.querySelector('#keep'), kept = el.querySelector('#kept');
+  ta.oninput = () => LS.set('dina.draft', ta.value);
+  const after = (n) => {
+    nudgeNo++; el.querySelector('#ask').textContent = nudge();
+    el.querySelector('#beads').innerHTML = beads(count());
+    kept.innerHTML = n ? 'Kept at ' + n.at + '. <button class="link" id="undo" style="padding:0">Undo</button>' : keptLine(count());
+    const u = el.querySelector('#undo');
+    if (u) {
+      u.onclick = () => { const en = entry(today()); en.notes = notesOf(en).filter((x) => x.t !== n.t); touch(en); ta.value = n.text; LS.set('dina.draft', n.text); after(null); ta.focus(); };
+      setTimeout(() => { if (u.isConnected) kept.textContent = keptLine(count()); }, 8000);
+    }
+  };
+  keep.onclick = () => {
+    if (!ta.value.trim()) { ta.focus(); return; }
+    const box = el.querySelector('#padbox');
+    box.classList.add('away'); buzz(18);
+    setTimeout(() => { const n = commitDraft(); box.classList.remove('away'); after(n); ta.focus(); }, 260);
+  };
+  el.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => {
+    ta.value += (ta.value && !/\n$/.test(ta.value) ? '\n' : '') + b.dataset.w + ': ';
+    LS.set('dina.draft', ta.value); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  });
+  const mic = el.querySelector('#micb');
+  if (mic) {
+    let rec = null;
+    const off = () => { mic.classList.remove('live'); rec = null; };
+    mic.onclick = () => {
+      if (rec) { rec.stop(); return; }
+      const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+      rec = new R(); rec.lang = S.lang; rec.interimResults = false; rec.continuous = true;
+      mic.classList.add('live');
+      rec.onresult = (ev) => {
+        for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) ta.value += (!ta.value || /\s$/.test(ta.value) ? '' : ' ') + ev.results[i][0].transcript.trim();
+        LS.set('dina.draft', ta.value);
+      };
+      rec.onend = off;
+      rec.onerror = () => { off(); toast('Voice not available right now'); };
+      try { rec.start(); } catch (e) { off(); }
+    };
+  }
+  tick = setInterval(() => { const t = $('#now'); if (t) t.textContent = hhmm(new Date()); }, 20000);
+  bindCommon(el);
+  try { ta.focus({ preventScroll: true }); } catch (e) { /* no focus without a tap on some phones */ }
+}
+const keptLine = (n) => (n ? n + (n === 1 ? ' note' : ' notes') + ' kept today. ' : '') + (S.driveUrl ? 'Claude files the day tonight.' : 'Saved on this phone.');
+
+/* ---- Lock: the door between the front page and everything else ---- */
+function Lock(el) {
+  paint('home'); sky(0.9);
+  const setting = !S.pin;
+  let first = '', typed = '';
+  el.className = 'fade lock';
+  const head = () => (setting ? (first ? 'Type it once more' : 'Choose a 4-digit PIN') : 'Enter your PIN');
+  el.innerHTML =
+    '<div class="top"><button class="icon" data-front aria-label="Back">' + ICON.back + '</button><span></span></div>' +
+    '<div class="lockin"><div class="lk">' + ICON.lock + '</div><h1 id="lh">' + head() + '</h1>' +
+    '<p class="muted small" id="ls">' + (setting ? 'It keeps the journal, the reports and your notes behind the front page.' : 'The journal is behind this.') + '</p>' +
+    '<div class="pins" id="pins"><i></i><i></i><i></i><i></i></div>' +
+    '<div class="keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((k) => (k === '' ? '<span></span>' : '<button data-k="' + k + '">' + k + '</button>')).join('') + '</div>' +
+    (setting ? '' : '<button class="link small" id="forgot">Forgot the PIN?</button>') + '</div>';
+  const draw = () => el.querySelectorAll('#pins i').forEach((x, i) => x.classList.toggle('on', i < typed.length));
+  const wrong = (msg) => { typed = ''; draw(); const p = el.querySelector('#pins'); p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake'); el.querySelector('#ls').textContent = msg; buzz(60); };
+  const open = () => { unlocked = true; buzz(20); render(); };
+  el.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => {
+    if (b.dataset.k === '⌫') typed = typed.slice(0, -1); else if (typed.length < 4) typed += b.dataset.k;
+    draw(); buzz(8);
+    if (typed.length < 4) return;
+    setTimeout(() => {
+      if (setting) {
+        if (!first) { first = typed; typed = ''; draw(); el.querySelector('#lh').textContent = head(); return; }
+        if (typed !== first) { first = ''; el.querySelector('#lh').textContent = head(); return wrong('The two did not match. Start again.'); }
+        S.pin = pinHash(typed); saveSettings(); toast('PIN set'); return open();
+      }
+      if (pinHash(typed) === S.pin) return open();
+      wrong('Wrong PIN.');
+    }, 120);
+  });
+  el.querySelector('[data-front]').onclick = () => go({ name: 'write' }, true);
+  const f = el.querySelector('#forgot');
+  if (f) f.onclick = () => { el.querySelector('#ls').textContent = S.driveUrl ? 'Open your Drive bridge link (the /exec link saved in your Drive record) in Chrome and tap "Link Dinacharya to Drive". That clears the PIN.' : 'No Drive link on this phone, so the PIN cannot be cleared from outside.'; };
 }
 
 /* ---- Home ---- */
@@ -658,15 +839,18 @@ function Home(el) {
   carryPlan(d);
   const en = entry(d), plan = en.plan || [], stones = laid(), inTemple = stones.length ? ((stones.length - 1) % 365) + 1 : 0;
   const started = en.step > 0 && !en.done, touched = CHAPTERS.filter((c) => has(en, c)).length, won = wonBack(recent(28)), dia = chIndex('diary');
+  if (S.seen !== Object.keys(A).sort().pop()) { S.seen = Object.keys(A).sort().pop(); saveSettings(); }
   const tile = (c, i) => '<button class="tile' + (has(en, c) ? ' has' : '') + (i === dia ? ' wide' : '') + '" data-quick="' + i + '" style="--tc:' + THEME[c.id][dark() ? 1 : 0] + '"><span class="em">' + c.em + '</span>' + (i === dia ? 'In my own words: write or speak freely' : esc(c.short)) + '</button>';
   el.innerHTML =
     '<div class="top"><span class="muted small">' + esc(nice(d)) + '</span><span class="row" style="gap:2px">' +
+    '<button class="icon" data-go="write" aria-label="Front page" style="font-size:20px">✍️</button>' +
     '<button class="icon" data-go="compass" aria-label="Compass" style="font-size:20px">🧭</button>' +
     '<button class="icon" data-go="history" aria-label="History">' + ICON.book + '</button>' +
     '<button class="icon" data-go="settings" aria-label="Settings">' + ICON.gear + '</button></span></div>' +
     arc(dayP) +
     '<h1>' + greeting() + ', ' + esc(S.name) + '</h1>' +
     (en.morning ? '<p class="muted">You started the day feeling ' + esc(FACES[en.morning.feel - 1][1].toLowerCase()) + '.' + (en.morning.test ? ' Today\'s test: ' + esc(en.morning.test) + '.' : '') + '</p>' : '') +
+    notesCard(en, true) +
     '<button class="card build" data-go="history">' + temple(stones) + '<span><b>' + (inTemple ? inTemple + (inTemple === 1 ? ' stone laid' : ' stones laid') : 'Lay the first stone tonight') + '</b>' +
     '<span class="muted small">Every day you write lays one stone. 365 of them build the temple.</span>' +
     '<span class="muted small">Written ' + recent(28).length + ' of the last 28 days.' + (won ? ' ' + hm(won) + ' won back from the screen.' : '') + '</span></span></button>' +
@@ -690,6 +874,10 @@ function Home(el) {
     '<div class="nav"><div class="in"' + (en.done ? ' style="grid-template-columns:1fr"' : '') + '>' +
     (en.done ? '<button class="btn ghost" data-report="' + d + '">See today\'s report</button>'
       : '<button class="btn ghost" data-go="short" style="font-size:15px;padding:15px 6px">2-min day</button><button class="btn" data-start>' + (started ? 'Continue the journal' : 'Write tonight\'s journal') + '</button>') + '</div></div>';
+  el.querySelectorAll('[data-delnote]').forEach((b) => b.onclick = () => {
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Delete?'; b.style.color = 'var(--bad)'; return; }
+    en.notes = notesOf(en).filter((x) => String(x.t) !== b.dataset.delnote); touch(en); render();
+  });
   el.querySelectorAll('[data-tick]').forEach((b) => b.onclick = () => { const p = plan[+b.dataset.tick]; p.done = !p.done; p.state = p.done ? 'Done' : undefined; touch(en); buzz(); render(); });
   el.querySelectorAll('[data-quick]').forEach((b) => b.onclick = () => go({ name: 'chapter', i: +b.dataset.quick, date: d, quick: true }));
   el.querySelector('[data-timer]').onclick = timerToggle;
@@ -1173,6 +1361,7 @@ function Report(el) {
     '<div class="top"><button class="icon" data-home aria-label="Home">' + ICON.back + '</button><span class="muted small">' + esc(nice(d)) + '</span></div>' +
     '<h1>' + (view.fresh ? 'Day complete' : 'Day report') + '</h1>' +
     (view.fresh ? stoneCard(d) : '') +
+    (en.filled ? '<p class="muted small">Claude filled this day from your notes. Tap Edit to correct anything.</p>' : '') +
     '<div class="card score">' + ring + '<div><p style="font-weight:600">' + verdict + '</p>' +
     (r.plan[1] ? '<p class="muted small">Plan: ' + r.plan[0] + ' of ' + r.plan[1] + ' goals done</p>' : '') +
     '<p class="muted small">Mood ' + (get(en, 'mood.feel') ? FACES[get(en, 'mood.feel') - 1][0] : '–') + ' ' + esc(get(en, 'mood.word') || '') + '</p></div></div>' +
@@ -1181,7 +1370,7 @@ function Report(el) {
       (r.gap ? '<p class="small down" style="margin-top:10px">Not accounted for: ' + hm(r.gap) + '</p>' : '') + '</div>' : '') +
     (r.wrong.length ? '<h2>What went wrong</h2><div class="card"><ul class="list bad">' + r.wrong.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
     (r.right.length ? '<h2>What you did right</h2><div class="card"><ul class="list good">' + r.right.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : '') +
-    charCard(en, rowsOf) + wordsCard(en) +
+    charCard(en, rowsOf) + notesCard(en) + wordsCard(en) +
     '<h2>Do this instead</h2><div class="card"><div class="swap">' + esc(r.swap) + '</div>' +
     (r.swaps.length > 1 ? '<p class="muted small" style="margin-top:8px">Also: ' + r.swaps.slice(1, 4).map(esc).join(' ') + '</p>' : '') + '</div>' +
     (studyRows.length || st.qs || st.pages ? '<h2>Study in detail</h2><div class="card">' + rowsOf([
@@ -1231,6 +1420,14 @@ function charCard(en, rowsOf) {
   if (!marked.length && !get(en, 'char.deed') && !get(en, 'char.hurt') && !goals) return '';
   return '<h2>Character</h2><div class="card">' + (marked.length ? '<div class="chips" style="margin-bottom:10px">' + marked.map(([k, n]) => '<span class="chip' + (vir[k] === 'Kept' ? ' on' : '') + '">' + (vir[k] === 'Kept' ? '✓ ' : '✗ ') + n + '</span>').join('') + '</div>' : '') +
     rowsOf([['Good deed', get(en, 'char.deed')], ['To set right', get(en, 'char.hurt')], ['Goals moved', goals], ['Lived as the person I want to be', get(en, 'char.align') ? get(en, 'char.align') + ' of 5' : '']]) + '</div>';
+}
+// The day's quick notes, with their times. Only ever drawn behind the PIN.
+function notesCard(en, canDelete) {
+  const ns = notesOf(en);
+  if (!ns.length) return canDelete ? '<div class="card"><h2 style="margin:0 0 4px">Today\'s notes</h2><p class="muted small" style="margin:0">Nothing kept yet. The front page is the fastest way: write, Keep, close.</p></div>' : '';
+  return (canDelete ? '' : '<h2>Notes of the day</h2>') + '<div class="card notes">' + (canDelete ? '<div class="spread"><h2 style="margin:0">Today\'s notes</h2><span class="muted small">' + ns.length + ' kept</span></div>' : '') +
+    ns.map((n) => '<div class="note"><span class="at">' + esc(n.at || '') + '</span><p>' + esc(n.text) + '</p>' + (canDelete ? '<button class="x" data-delnote="' + n.t + '" aria-label="Delete">×</button>' : '') + '</div>').join('') +
+    '<p class="muted small" style="margin:8px 0 0">' + (en.filled ? 'Claude has filed these into the pages of this day.' : 'Claude files these into the pages tonight, then writes the analysis.') + '</p></div>';
 }
 function wordsCard(en) {
   const t = (get(en, 'diary.text') || '').trim();
@@ -1303,10 +1500,12 @@ function Settings(el) {
     '<div class="spread" style="margin-top:8px"><span>My old screen time<span class="hint" style="display:block;margin:0">hours won back are counted from this</span></span><div data-t="baseScreen" data-unit="h">' + stepper(S.baseScreen, 'h') + '</div></div></div>' +
     '<h2>You</h2><div class="card"><label class="small">Name on the greeting</label><input type="text" id="name" value="' + esc(S.name) + '">' +
     '<p class="small" style="margin-top:12px">Voice typing language</p>' + chipsHtml(['English', 'Hindi'], (o) => (o === 'Hindi') === (S.lang === 'hi-IN')) + '</div>' +
+    '<h2>Privacy</h2><div class="card"><p class="small muted">The app opens on a blank page. Notes disappear from it the moment they are kept, and everything else is behind your PIN. The door closes again when you leave the app for 20 seconds.</p><button class="btn ghost" id="newpin">Change the PIN</button></div>' +
     '<h2>Today</h2><div class="card"><p class="small muted">Wipes everything entered for today, on this phone and on Drive, so you can fill the day from the start. Earlier days are not touched.</p><button class="btn ghost" id="wipe">Start today again</button></div>' +
     '<h2>Backup file</h2><div class="card"><div class="pair"><button class="btn ghost" id="export">Download backup</button><button class="btn ghost" id="import">Load backup</button></div><input type="file" id="file" accept="application/json" hidden></div>';
   el.querySelector('[data-home]').onclick = () => go({ name: 'home', skipMorning: true });
   el.querySelector('#compass').onclick = () => go({ name: 'compass' });
+  el.querySelector('#newpin').onclick = () => { delete S.pin; saveSettings(); unlocked = false; render(); };
   // Two taps, so a slip of the thumb cannot erase a day. The blank day is sent to Drive at once so both copies agree.
   const wipe = el.querySelector('#wipe');
   wipe.onclick = () => {
@@ -1433,10 +1632,28 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
   const m = location.hash.match(/connect=([^&]+)/);
   if (!m) return;
   const u = decodeURIComponent(m[1]);
-  if (/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { S.driveUrl = u; saveSettings(); setTimeout(() => toast('Google Drive linked'), 300); }
+  if (/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) {
+    // "Forgot the PIN": only his own bridge link, the one already saved here, clears it
+    const cleared = S.pin && u === S.driveUrl;
+    if (cleared) delete S.pin;
+    S.driveUrl = u; saveSettings();
+    setTimeout(() => toast(cleared ? 'PIN cleared. Choose a new one.' : 'Google Drive linked'), 300);
+  }
   history.replaceState(null, '', location.pathname);
 })();
 
-go({ name: 'home' }, true);
+go({ name: 'write' }, true);
 addEventListener('online', syncAll);
-syncAll().then((fresh) => { if (fresh && view.name === 'home') render(); });
+syncAll().then((fresh) => {
+  if (fresh && view.name === 'home' && unlocked) render();
+  const door = document.querySelector('.door'), last = Object.keys(A).sort().pop();
+  if (door && last && S.seen !== last) door.classList.add('dot1');
+});
+// Leaving the app keeps whatever is in the box (so nothing stays on screen), and 20 seconds away closes the door.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    if (view.name === 'write' && commitDraft()) render();
+  } else if (hiddenAt && Date.now() - hiddenAt > 20000 && view.name !== 'write') { unlocked = false; go({ name: 'write' }, true); }
+});

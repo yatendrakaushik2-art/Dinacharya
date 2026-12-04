@@ -1,6 +1,8 @@
 # Dinacharya
 
-A daily journal for the phone, built to be kept for years. Every page is its own painting that changes as you fill it. In the morning it greets you with last night's plan. Through the day you log things as they happen: a study timer, a one-minute wave for the urge to scroll, a glass of water, a line in your own words. At night it walks you through the day in thirteen pages and ends with a strict Day Report. Every finished day lays one stone of a 365-stone temple. Every day is copied to Google Drive, and Claude reads it each night and writes a deeper analysis for the next morning.
+A daily journal for the phone, built to be kept for years. **Since 5.0 it opens on one blank box**: write what is happening in your own words, tap Keep, close. The note is stored with its time and leaves the screen. Everything else is behind a PIN, and each night Claude files the notes into the pages of the day and writes the analysis.
+
+Behind the PIN is the full journal: Every page is its own painting that changes as you fill it. In the morning it greets you with last night's plan. Through the day you log things as they happen: a study timer, a one-minute wave for the urge to scroll, a glass of water, a line in your own words. At night it walks you through the day in thirteen pages and ends with a strict Day Report. Every finished day lays one stone of a 365-stone temple. Every day is copied to Google Drive, and Claude reads it each night and writes a deeper analysis for the next morning.
 
 Live: https://yatendrakaushik2-art.github.io/Dinacharya/
 
@@ -10,7 +12,8 @@ Single-page web app. Installs to the home screen, works offline, no accounts, no
 
 1. [What it does](#what-it-does)
 2. [Why it is built this way](#why-it-is-built-this-way)
-3. [Project layout](#project-layout)
+3. [Quick notes](#quick-notes)
+4. [Project layout](#project-layout)
 4. [Architecture](#architecture)
 5. [Google Drive set-up](#google-drive-set-up)
 6. [Claude's nightly analysis](#claudes-nightly-analysis)
@@ -25,6 +28,8 @@ Single-page web app. Installs to the home screen, works offline, no accounts, no
 
 | Screen | When | What is on it |
 | --- | --- | --- |
+| **Write (front page)** | Every time the app opens | The date and time, the sun on its arc, one changing question, a blank box, starter words (Water, Studied, Did not, Ate, Urge ...) that type a label for you, the mic, **Keep**, and a thread of beads that lights one bead per note. No note, number or report is ever shown here |
+| PIN | Lock icon on the front page | A 4-digit PIN, chosen on first use. Everything below is behind it. The door closes when you go back to the front page or leave the app for 20 seconds |
 | Morning | First open between 4 am and noon | Sunrise with a flag for each goal set last night, one line, how you feel (face and energy), "what will test you today", last night's plan with its if-then lines and planned wake time, Claude's note on yesterday |
 | Home | Any other time | The temple and how many stones are laid, today's plan with tick boxes, **Right now** (study timer, urge to scroll, glass of water, write a line), Claude's note, **Today's pages** (one tile per page, ticked once touched), one goal from the compass with its "why", this week as seven lamps, the line of the day |
 | Night check-in | Evening | Thirteen pages, listed below |
@@ -33,7 +38,7 @@ Single-page web app. Installs to the home screen, works offline, no accounts, no
 | Day Report | After the last page | The new stone dropping into the temple and a card to turn (a true fact about the day, or a line), score out of 100, the mistakes you are repeating, where the time went and the hours not accounted for, what went wrong, what went right, character, your own words, one "do this instead", study in detail, phone by app, food swaps, money, temper, today against the last 7 days, Claude's analysis when it arrives |
 | Your days | Book icon | The full temple (tap a stone to open its day), days written of the last 28, hours won back from the screen, week, month and year review against the period before, the mistakes you keep making with counts, phone by app, Claude's reviews, 30-day trends, every past day |
 | Compass | Compass icon | Six life areas (career, health, family, character, money, spirit), each with a goal, why it matters and this month's next step, and a letter to yourself a year from now |
-| Settings | Gear icon | Compass, **Start today again** (wipes today's entry on the phone and Drive), Drive link, targets (deep work, screen limit, water, old screen time), name, voice-typing language, backup file |
+| Settings | Gear icon | Compass, **Change the PIN**, **Start today again** (wipes today's entry on the phone and Drive), Drive link, targets (deep work, screen limit, water, old screen time), name, voice-typing language, backup file |
 
 The journal day starts at 4 am, so writing after midnight still counts for the day you lived.
 
@@ -109,6 +114,18 @@ CHANGELOG.md            release notes
 5. **Screens.** One function per screen. `FIELD` holds the field types: faces, wheel, chips, count, num, time, dur, info, text, dots, energy4, hours, meals, rows (a list of cards built from a column spec), apps, kept, planCheck, good3, virtues, ask, diary, goals. A new list question is one `rows` entry in `CHAPTERS` with its `cols`; no new code.
 6. **Helpers and start-up,** including one-tap Drive linking through `#connect=<url>`.
 
+## Quick notes
+
+The 4.x journal asked for 15 to 20 minutes of forms a night. That is time with the phone in the hand, which is how the scrolling starts. 5.0 moves the form-filling to Claude.
+
+1. **Write.** `Write()` in app.js. The box autosaves as a draft (`dina.draft`). **Keep** calls `keepNote()`, which appends `{ t, at, text }` to `entry.notes` for the journal day and sends the day to Drive at once (with `keepalive`, so it survives closing the app). Leaving the app also keeps whatever is in the box, so nothing is left on screen.
+2. **Hide.** `render()` sends every screen except Write through `Lock()` until the PIN is entered. The PIN is stored as a short hash in settings. It is a curtain against someone picking up the phone, not encryption: the data in `localStorage` is plain.
+3. **Fill.** The nightly task reads the notes and writes, besides the analysis, the day as structured data: one last line in column E of the `Analysis` tab, `@@DAY {json}`, in the shape of the [data model](#data-model). `pullAnalysis()` cuts that line off (`splitFilled()`), and `fillDay()` merges it into the day with `mergeBlank()`: only blank fields are filled, so anything typed into a page by hand wins. The day is then marked `filled` and `done`, lays its stone, gets a Day Report and counts in the week, month and year review. The filled day is sent back to the `Days` tab.
+
+Rules for the filled day: only what the notes say, never a guess; a topic not mentioned stays blank and is listed in the analysis under NOT WRITTEN so it gets noted the next day.
+
+**Forgot the PIN:** open your own bridge /exec link and tap **Link Dinacharya to Drive**. A link equal to the one already saved on the phone clears the PIN.
+
 ## Architecture
 
 ```
@@ -121,7 +138,7 @@ Apps Script web app (apps-script/Code.gs, runs as you)
    │     Analysis  one row per day, written by Claude
    └── Folder App Backups/Dinacharya/Days/<date>.json   one file per day
                     ▲
-Claude scheduled task, nightly: reads Days, writes Analysis
+Claude scheduled task, nightly: reads Days (notes and pages), writes Analysis (cards, reviews, the filled day)
 ```
 
 ## Google Drive set-up
@@ -139,11 +156,11 @@ Once, on a computer or in Chrome's desktop mode:
 
 The /exec URL is the only key to your journal. Keep it private. If it ever leaks, create a new deployment and archive the old one.
 
-The bridge has not changed since 1.0. Everything added later travels in the `Full entry (JSON)` column and the per-day file, so no redeploy is needed for version 3.
+The bridge has not changed since 1.0. Everything added later travels in the `Full entry (JSON)` column and the per-day file, so no redeploy is needed for version 3, 4 or 5. The filled day comes back inside column E, which the bridge already returns.
 
 ## Claude's nightly analysis
 
-A Claude scheduled task runs every night at 3:37 am IST. It reads the `Days` tab and its own earlier rows in `Analysis`. For each finished day without a row it reads the free page first, then the structured answers, and writes as a strict coach: where the time went with the real numbers, what the free page says that the form missed and where the two disagree, every mistake and whether it is a repeat, the triggers behind the pulls to scroll, character and which compass goals moved, food, sleep, temper, money, and the changes for tomorrow with one question to think about. Column D holds the single "instead of X, do Y". Column E holds the 7-day pattern, plus a `WEEK REVIEW` every Monday, a `MONTH REVIEW` on the 1st and a `YEAR REVIEW` on 1 January, each against the period before. Column F is the mistake ledger: each repeated mistake with its running count and whether yesterday's instruction was followed. The app pulls these rows on open and shows them on the morning screen and in that day's report.
+A Claude scheduled task runs every night at 4:07 am IST, just after the journal day closes. It reads the `Days` tab and its own earlier rows in `Analysis`. For each closed day that has notes (or a finished check-in) and no row yet, it first files the notes into the data model (the `@@DAY` line, see [Quick notes](#quick-notes)), then reads the notes and the free page, then the structured answers, and writes as a strict coach: where the time went with the real numbers, what the free page says that the form missed and where the two disagree, every mistake and whether it is a repeat, the triggers behind the pulls to scroll, character and which compass goals moved, food, sleep, temper, money, and the changes for tomorrow with one question to think about. Column D holds the single "instead of X, do Y". Column E holds the 7-day pattern, plus a `WEEK REVIEW` every Monday, a `MONTH REVIEW` on the 1st and a `YEAR REVIEW` on 1 January, each against the period before. Column F is the mistake ledger: each repeated mistake with its running count and whether yesterday's instruction was followed. The app pulls these rows on open and shows them on the morning screen and in that day's report.
 
 ### Analysis format (column C, since 4.0)
 
@@ -156,7 +173,7 @@ Bed | 00:40 | 23:30 | bad                    table row: label | you | aim | stat
 > Fix: If it is 16:00, then no more tea.     fix callout
 ```
 
-Topics in order: VERDICT, IN YOUR OWN WORDS, SLEEP, STUDY / WORK, PHONE, FOOD & BODY, MOOD & PEOPLE, CHARACTER & GOALS, PLAN, YESTERDAY'S INSTRUCTION, MONEY, PRIVATE, REPEATS, WHAT WENT WRONG, WHAT WENT RIGHT, HOW TO IMPROVE, THE ONE THING, QUESTION FOR YOU. Home and the morning screen show only VERDICT and THE ONE THING with a button to the full report. Rows without `#` lines fall back to plain text. Parser: `parseAnalysis()` in app.js; styles `.an`, `.atab`, `.ring` in index.html. Motion follows common UI guidance: ease-out entrances, stagger capped near 0.6 s, none under reduce-motion. You can also ask Claude in chat at any time: "analyse my Dinacharya journal".
+Topics in order: VERDICT, IN YOUR OWN WORDS, NOT WRITTEN, SLEEP, STUDY / WORK, PHONE, FOOD & BODY, MOOD & PEOPLE, CHARACTER & GOALS, PLAN, YESTERDAY'S INSTRUCTION, MONEY, PRIVATE, REPEATS, WHAT WENT WRONG, WHAT WENT RIGHT, HOW TO IMPROVE, THE ONE THING, QUESTION FOR YOU. Home and the morning screen show only VERDICT and THE ONE THING with a button to the full report. Rows without `#` lines fall back to plain text. Parser: `parseAnalysis()` in app.js; styles `.an`, `.atab`, `.ring` in index.html. Motion follows common UI guidance: ease-out entrances, stagger capped near 0.6 s, none under reduce-motion. You can also ask Claude in chat at any time: "analyse my Dinacharya journal".
 
 ## Data model
 
@@ -184,6 +201,7 @@ One entry per day, keyed by `YYYY-MM-DD`:
   char:     { virtues: { truth|patience|discipline|kind|family|control|grateful: 'Kept'|'Slipped' }, focus, deed, hurt, goals: [], align: 1-5,
               naikanWho, naikanGot, naikanGave, naikanTrouble },
   reflect:  { kept, good: [{ what, why }], proud, mistake, repeat, wasted, wastedMin, lesson, friend, change, guard, prayer: [], prayerMin, prayerTimes },
+  notes:    [{ t, at: 'HH:MM', text }],  filled, filledSig,                              // quick notes from the front page; filled = Claude filed them
   diary:    { text },
   ask:      { <page id>: { q, a } },                                                        // the day's open question and its answer
   tomorrow: { goals: [{ what, when, where }], wake, sleepBy, obstacle, plan }
@@ -230,6 +248,9 @@ Four layers:
 
 ## Known limits
 
+- The PIN hides the journal from someone holding the phone. It does not encrypt anything; a person with developer tools or your Drive can still read it.
+- A day written only as notes has no report until Claude has filed it (the next morning). Notes kept after 4:07 am analysis has run for that day are saved but not analysed.
+- Claude files only what the notes say. If you never mention water or screen time, those stay blank and score nothing.
 - Voice typing needs Chrome on Android and an internet connection. Long dictation on the free page stops by itself after a pause on some phones; tap the mic again.
 - No push reminders. Set a daily phone alarm for your journaling time.
 - Screen time is typed from Digital Wellbeing. A web app cannot read it by itself.

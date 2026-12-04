@@ -36,7 +36,8 @@ def bridge(route):
     elif a == 'analysis':
         res = {'ok': True, 'rows': [{'date': '2026-12-03', 'text': open(os.path.join(os.path.dirname(__file__), 'sample_analysis.txt')).read(),
                                      'swap': 'Instead of YouTube after lunch, take a 20-minute nap with an alarm.',
-                                     'weekly': 'WEEK REVIEW (27 Nov to 3 Dec): screen time over the limit on 4 of 4 days.'}]}
+                                     'weekly': 'WEEK REVIEW (27 Nov to 3 Dec): screen time over the limit on 4 of 4 days.'},
+                                    {'date': '2026-12-01', 'text': '', 'swap': '', 'weekly': '- Made-up pattern line.\n@@DAY ' + json.dumps({'date': 'x', 'done': False, 'body': {'water': 6, 'exercise': ['Walk']}, 'mood': {'word': 'Calm'}})}]}
     elif a == 'all':
         res = {'ok': True, 'entries': saved}
     else:
@@ -49,6 +50,16 @@ def tap(page, sel):
     loc = page.locator(sel).first
     loc.evaluate("e => e.scrollIntoView({block: 'center'})")
     loc.click()
+
+
+def enter(page):
+    """From the front page, go through the PIN door (sets 1234 the first time)."""
+    tap(page, '.door')
+    for _ in range(2 if 'Choose a 4-digit PIN' in page.content() else 1):
+        for k in '1234':
+            page.click(f'[data-k="{k}"]')
+        page.wait_for_timeout(200)
+    page.wait_for_selector('.top [data-go="settings"], [data-morning], h1')
 
 
 def dur(page, scope, h, m):
@@ -77,6 +88,27 @@ def run(scheme):
         page.goto(BASE)
         page.evaluate("([u, old]) => { localStorage.clear(); localStorage.setItem('dina.settings', JSON.stringify({driveUrl: u})); localStorage.setItem('dina.entries', JSON.stringify(old)); }", [FAKE, OLD])
         page.reload()
+        # 5.0: the app opens on one blank box. A kept note leaves the screen, lands in the day with its time, and goes to Drive.
+        assert page.locator('#note').count() == 1 and page.locator('.tile').count() == 0, 'the app should open on the blank page'
+        shot('front')
+        tap(page, '[data-w="Water"]'); page.type('#note', '3 glasses. Studied anatomy 40 min, then 1 h of reels')
+        tap(page, '#keep'); page.wait_for_timeout(500)
+        assert page.input_value('#note') == '' and 'reels' not in page.content(), 'a kept note must not stay on the front page'
+        assert page.locator('.mala .lit').count() == 1, 'one bead per note'
+        page.wait_for_timeout(300)
+        assert saved and saved[-1]['notes'][0]['text'].startswith('Water: 3 glasses') and saved[-1]['notes'][0]['at'] == '15:30', 'note not sent to Drive'
+        shot('front-kept')
+        tap(page, '.door'); shot('pin')
+        page.click('[data-k="9"]'); page.click('[data-k="9"]'); page.click('[data-k="9"]'); page.click('[data-k="9"]'); page.wait_for_timeout(200)
+        page.click('[data-k="1"]'); page.click('[data-k="1"]'); page.click('[data-k="1"]'); page.click('[data-k="1"]'); page.wait_for_timeout(200)
+        assert 'did not match' in page.content(), 'two different PINs must not be accepted'
+        tap(page, '[data-front]')
+        enter(page)
+        assert '1 h of reels' in page.content(), 'the note should be listed behind the PIN'
+        # Claude's filled day (the @@DAY line) fills blanks only: his own water stays 3, exercise is added, the marker is not shown
+        d1 = page.evaluate("() => JSON.parse(localStorage.getItem('dina.entries'))['2026-12-01']")
+        assert d1['body']['water'] == 3 and d1['body']['exercise'] == ['Walk'] and d1['filled'], 'fill-blank merge wrong'
+        assert '@@DAY' not in page.evaluate("() => localStorage.getItem('dina.analysis')"), 'the data line must be cut from the review text'
         assert page.locator('.temple .st').count() == 3, 'three old days should be three stones'
         assert page.locator('.tile').count() == 13, 'one tile per page'
         shot('home')
@@ -114,7 +146,7 @@ def run(scheme):
         tap(page, '.nav [data-home]')
         assert page.locator('.tile.has').count() == 4, 'study, phone, food (water) and money pages should be ticked'
 
-        page.clock.set_system_time('2026-12-03T21:30:00+05:30'); page.reload()
+        page.clock.set_system_time('2026-12-03T21:30:00+05:30'); page.reload(); enter(page)
         tap(page, '[data-start]')
         # 1 mood: the feeling in two taps
         tap(page, '.face[data-v="4"]'); tap(page, '[data-core] >> text=Happy'); tap(page, '[data-word] >> text=Motivated'); tap(page, '.chip:has-text("Back")')
@@ -227,7 +259,7 @@ def run(scheme):
         assert 'series dekh li' in e['diary']['text'] and e['tomorrow']['wake'] == '06:30' and e['compass']['career']['goal'] == 'Be a doctor people trust'
         # next morning
         page.clock.set_system_time('2026-12-04T07:15:00+05:30')
-        page.reload(); page.wait_for_timeout(500)
+        page.reload(); enter(page); page.wait_for_timeout(500)
         shot('morning')
         html = page.content()
         assert 'start Microbiology chapter 3' in html, 'plan missing in morning'
@@ -257,13 +289,13 @@ def run(scheme):
         tap(page, '.hist [data-report="2026-12-01"]'); page.wait_for_timeout(200)
         assert '2 h 30 min' in page.content(), 'a 1.x day does not read'
         # a 2-minute day
-        page.goto(BASE); tap(page, '[data-go="short"]')
+        page.goto(BASE); enter(page); tap(page, '[data-go="short"]')
         tap(page, '.face[data-v="2"]'); dur(page, '.q:has-text("Deep work")', 0, 45); page.fill('.paper textarea', 'Bura din. Kuch nahi hua. Kal subah 7 baje se shuru.')
         shot('two-minute')
         tap(page, '[data-done]'); page.wait_for_timeout(1700)
         assert 'Stone 5 is laid' in page.content() and 'A short page still counts' in page.content(), 'the short day did not lay a stone'
         assert saved[-1]['date'] == '2026-12-04' and saved[-1]['short'] is True and saved[-1]['done']
-        page.goto(BASE); tap(page, '[data-go="settings"]'); page.fill('[data-t="studyTarget"] input', '9'); shot('settings')
+        page.goto(BASE); enter(page); tap(page, '[data-go="settings"]'); page.fill('[data-t="studyTarget"] input', '9'); shot('settings')
         # start today again: two taps, and Drive gets the blank day
         tap(page, '#wipe'); assert 'Tap again to erase today' in page.content(); tap(page, '#wipe'); page.wait_for_timeout(300)
         assert saved[-1]['date'] == '2026-12-04' and not saved[-1]['done'] and 'diary' not in saved[-1], 'today was not wiped'

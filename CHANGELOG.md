@@ -1,5 +1,17 @@
 # Changelog
 
+## 5.0.0 (4 Dec 2026)
+
+Ready to go: open, write, close. Filling forms with the phone in the hand was costing more than it gave.
+
+- The app opens on one blank box. Write in your own words, tap Keep. The note is saved with its time, sent to Drive at once and removed from the screen. Starter words (Water, Studied, Did not, Ate, Urge ...) type the label for you. The mic keeps listening until tapped again. Undo for 8 seconds.
+- A thread of beads lights one bead per note: it shows how many, never what. A changing question sits above the box.
+- Privacy: nothing written is shown on the front page. Home, the pages, reports, reviews, settings and the list of today's notes are behind a 4-digit PIN (chosen on first use, changed in Settings). Leaving the app keeps the text in the box and, after 20 seconds, closes the door. Forgot the PIN: open your own bridge link and tap Link.
+- Claude fills the day. The nightly task files the notes into the data model and returns it as an `@@DAY {json}` line at the end of column E. The app fills only blank fields, marks the day done, lays the stone and builds the report and the reviews from it. No bridge redeploy.
+- Nightly task rewritten: runs at 4:07 am IST (after the 4 am day change), analyses any closed day with notes, adds a NOT WRITTEN card for topics the notes never mentioned.
+- Home has a Today's notes card (with delete) and a button back to the front page. The Day Report shows the notes of the day.
+- tools/test.py covers the front page, the PIN, the note reaching Drive and the fill-blank merge.
+
 ## 4.0.0 (4 Dec 2026)
 
 - Claude's analysis now reads topic by topic instead of as one long block. Column C of the Analysis tab uses a small format
